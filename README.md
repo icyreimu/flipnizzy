@@ -2,7 +2,7 @@
 
 Snipe game bundles fast. Screenshot a Vinted (or eBay/Facebook) listing and Flipnizzy uses Gemini AI to spot every game, then pulls live **CeX cash/voucher prices** and recent **eBay UK sold prices** side by side.
 
-Made by **@icyreimu**.
+⚠️ This shi vibecoded as hell bruh. This line is the only thing I've done manually.
 
 ## Download
 
