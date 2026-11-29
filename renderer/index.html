@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'" />
+  <title>Flipnizzy</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="titlebar">
+    <div class="brand"><img class="logo" id="logo" alt="" /><span class="brand-name">Flipnizzy</span></div>
+    <div id="status" class="status busy" role="status"><span class="status-dot"></span><span id="status-text">Starting…</span></div>
+    <div class="grow"></div>
+    <nav class="toolbar">
+      <button class="bstate" id="browser-state" title="Scraper browser — click to show it"></button>
+      <button class="tb" id="btn-snip" data-icon="scissors" title="Snip part of the screen and scan it"><span>Snip</span></button>
+      <button class="tb" id="btn-scan" data-icon="scan" title="Scan the image on your clipboard"><span>Scan</span></button>
+      <div class="seg" id="mode-seg" title="What a new screenshot does to the list">
+        <button data-mode="replace">Replace</button>
+        <button data-mode="append">Append</button>
+      </div>
+      <button class="tb" id="btn-pause"></button>
+      <button class="tb" id="btn-history" data-icon="clock" title="Scan history (Ctrl+H)"></button>
+      <button class="tb" id="btn-clear" data-icon="trash" title="Clear the list"></button>
+      <button class="tb" id="btn-logs" data-icon="list" title="Activity log (Ctrl+L)"></button>
+      <button class="tb" id="btn-settings" data-icon="sliders" title="Settings (Ctrl+,)"></button>
+    </nav>
+  </header>
+
+  <div class="app" id="app">
+    <main class="main">
+      <section id="scan-info" class="scan-info" hidden>
+        <img id="scan-thumb" alt="Scanned image" title="Click to enlarge" />
+        <div class="scan-meta">
+          <div class="eyebrow" id="scan-eyebrow">Last scan</div>
+          <div id="scan-notes" class="scan-notes"></div>
+        </div>
+      </section>
+
+      <form id="manual" class="manual" autocomplete="off">
+        <span data-icon="plus"></span>
+        <input id="m-title" placeholder="Add a game by name…" spellcheck="false" />
+        <input id="m-console" list="consoles" placeholder="Console" spellcheck="false" />
+        <select id="m-cond">
+          <option value="BOXED">Boxed</option>
+          <option value="LOOSE_CARTRIDGE">Cart only</option>
+          <option value="LOOSE_DISC">Disc only</option>
+        </select>
+        <button class="btn primary" type="submit">Look up</button>
+      </form>
+
+      <div id="list" class="list"></div>
+
+      <div id="empty" class="empty">
+        <div class="empty-art" data-icon="image"></div>
+        <h2>Copy a screenshot to start flipping</h2>
+        <p id="empty-shot"></p>
+        <p class="faint" id="empty-hotkeys"></p>
+      </div>
+    </main>
+
+    <aside id="logs" class="logs">
+      <div class="logs-head"><span>Activity</span><button class="link" id="logs-clear">Clear</button></div>
+      <div id="log-list" class="log-list"></div>
+    </aside>
+  </div>
+
+  <footer class="totals">
+    <div class="count" id="tot-count"></div>
+    <div class="total" id="tot-cash"><span class="label">CeX cash</span><span class="value">£0.00</span><span class="sub"></span></div>
+    <div class="total" id="tot-voucher"><span class="label">CeX voucher</span><span class="value">£0.00</span><span class="sub"></span></div>
+    <div class="total" id="tot-ebay"><span class="label">eBay sold <em id="tot-ebay-stat">median</em></span><span class="value">£0.00</span><span class="sub"></span></div>
+    <div class="grow"></div>
+    <label class="cost">
+      <span class="label">Bundle price <span class="cost-hint" id="cost-hint" hidden>from listing</span></span>
+      <span class="money"><span>£</span><input id="cost" type="number" min="0" step="0.01" placeholder="0.00" /></span>
+    </label>
+    <div class="verdict" id="verdict" hidden></div>
+    <button class="btn" id="btn-copy" data-icon="copy" title="Copy a text summary">Copy</button>
+    <button class="btn" id="btn-export" data-icon="download" title="Export to a CSV spreadsheet">CSV</button>
+  </footer>
+
+  <!-- Settings -->
+  <div id="settings" class="modal">
+    <div class="modal-card">
+      <aside class="modal-nav">
+        <div class="modal-title">Settings</div>
+        <button type="button" data-tab="general">General</button>
+        <button type="button" data-tab="ai">AI</button>
+        <button type="button" data-tab="ebay">eBay &amp; profit</button>
+        <button type="button" data-tab="browser">Browser</button>
+        <button type="button" data-tab="hotkeys">Hotkeys</button>
+      </aside>
+      <form class="modal-body" id="settings-form" autocomplete="off">
+        <div class="panes">
+          <section class="pane" data-pane="general">
+            <h3>Appearance</h3>
+            <div class="field"><div><label>Theme</label><small>Dark, light, or follow your system.</small></div>
+              <select data-key="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
+            <h3>Scanning</h3>
+            <label class="field toggle"><div><span class="name">Auto-scan copied images</span><small>Any image you copy (e.g. Win+Shift+S) gets scanned.</small></div><input type="checkbox" data-key="autoScan"><span class="sw"></span></label>
+            <div class="field"><div><label>New screenshot</label><small>Replace starts a fresh bundle; Append adds to the current one.</small></div>
+              <select data-key="newScanMode"><option value="replace">Replace the list</option><option value="append">Append to the list</option></select></div>
+            <label class="field toggle"><div><span class="name">Fill in the bundle price</span><small>Reads the asking price from the screenshot when it's visible.</small></div><input type="checkbox" data-key="autoFillPrice"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Keep scan history</span><small>Saves priced bundles so you can reopen them later (Ctrl+H).</small></div><input type="checkbox" data-key="saveHistory"><span class="sw"></span></label>
+            <div class="field"><div><label>Ignore images smaller than</label><small>Skips icons and tiny images (pixels, longest side).</small></div><input type="number" min="0" max="4000" step="10" data-key="minImageSize"></div>
+            <h3>Window</h3>
+            <label class="field toggle"><div><span class="name">Always on top</span><small>Keep Flipnizzy above other windows.</small></div><input type="checkbox" data-key="alwaysOnTop"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Close to tray</span><small>The X button hides the window; quit from the tray icon.</small></div><input type="checkbox" data-key="minimizeToTray"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Notifications</span><small>Pop up when a bundle is priced while the window is hidden.</small></div><input type="checkbox" data-key="notifications"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Start with Windows</span><small>Starts hidden in the tray (installed app only).</small></div><input type="checkbox" data-key="launchAtLogin"><span class="sw"></span></label>
+          </section>
+
+          <section class="pane" data-pane="ai">
+            <div class="callout" id="ai-welcome"><b>Welcome to Flipnizzy!</b> Paste a free Gemini API key to get started.
+              <button type="button" class="link" data-open="https://aistudio.google.com/apikey">Get a key from Google AI Studio →</button></div>
+            <div class="field"><div><label>Gemini API key</label><small>Stored encrypted on this computer.</small></div>
+              <div class="inline"><input type="password" id="s-apikey" class="wide" spellcheck="false"><button type="button" class="ib" id="s-reveal" data-icon="eye" title="Show or hide"></button></div></div>
+            <div class="field"><div><label>Model</label><small id="models-status">gemini-3.5-flash-lite is fast and cheap.</small></div>
+              <div class="inline"><input id="s-model" data-key="model" list="model-options" class="wide" spellcheck="false"><button type="button" class="btn" id="s-load-models">Load list</button></div></div>
+            <datalist id="model-options"></datalist>
+          </section>
+
+          <section class="pane" data-pane="ebay">
+            <h3>Sold listings</h3>
+            <div class="field"><div><label>Sales to use</label><small>Most recent sold listings shown and averaged (1–10).</small></div><input type="number" min="1" max="10" data-key="ebayCount"></div>
+            <div class="field"><div><label>Price figure</label><small>Median ignores one-off weird sales; average doesn't.</small></div>
+              <select data-key="ebayStat"><option value="median">Median</option><option value="mean">Average</option></select></div>
+            <label class="field toggle"><div><span class="name">UK sellers only</span></div><input type="checkbox" data-key="ebayUkOnly"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Used condition only</span></div><input type="checkbox" data-key="ebayUsedOnly"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Video Games category only</span><small>Filters out guides, empty cases and accessories.</small></div><input type="checkbox" data-key="ebayCategoryOnly"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Ignore bundles &amp; job lots</span></div><input type="checkbox" data-key="ebayExcludeBundles"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Add buyer postage to sold prices</span></div><input type="checkbox" data-key="ebayIncludePostage"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">eBay fast mode</span><small>Skips images on eBay pages so they load quicker. Never used on CeX (it trips Cloudflare). Turn it off if eBay starts showing bot checks.</small></div><input type="checkbox" data-key="ebayFastMode"><span class="sw"></span></label>
+            <h3>Profit</h3>
+            <div class="field"><div><label>Target profit (£)</label><small>A bundle is a "Good flip" when the best route beats this.</small></div><input type="number" min="0" step="0.5" data-key="targetProfit"></div>
+            <div class="field"><div><label>Your selling fees (%)</label><small>Taken off eBay prices for the "net" figure and profit.</small></div><input type="number" min="0" max="60" step="0.1" data-key="ebayFeePct"></div>
+            <div class="field"><div><label>Your postage cost per game (£)</label><small>Also taken off the net eBay figure.</small></div><input type="number" min="0" max="50" step="0.01" data-key="ebayPostageCost"></div>
+          </section>
+
+          <section class="pane" data-pane="browser">
+            <div class="btn-row">
+              <button type="button" class="btn primary" data-browser="login">Open eBay to log in</button>
+              <button type="button" class="btn" data-browser="show">Show browser</button>
+              <button type="button" class="btn" data-browser="hide">Hide browser</button>
+              <button type="button" class="btn" data-browser="restart">Restart browser</button>
+              <button type="button" class="btn" id="s-clear-cache">Clear price cache</button>
+            </div>
+            <div class="field"><div><label>Browser</label><small>A separate profile — your normal browser isn't touched. Falls back to Edge if missing.</small></div>
+              <select data-key="browser"><option value="chrome">Google Chrome</option><option value="edge">Microsoft Edge</option><option value="brave">Brave</option><option value="custom">Custom path</option></select></div>
+            <div class="field"><div><label>Browser path</label><small>Leave blank to auto-detect.</small></div><input data-key="browserPath" class="wide" spellcheck="false" placeholder="Auto-detect"></div>
+            <div class="field"><div><label>Profile folder</label><small>Where the scraper keeps its eBay login.</small></div><input data-key="profileDir" id="s-profile" class="wide" spellcheck="false"></div>
+            <label class="field toggle"><div><span class="name">Keep the browser off-screen</span><small>It still runs normally, just out of sight.</small></div><input type="checkbox" data-key="browserHidden"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Close the browser when quitting</span></div><input type="checkbox" data-key="closeBrowserOnExit"><span class="sw"></span></label>
+            <div class="field"><div><label>Games looked up at once</label><small>Higher is faster but more likely to trigger bot checks.</small></div><input type="number" min="1" max="6" data-key="concurrency"></div>
+            <div class="field"><div><label>Reuse prices for (minutes)</label><small>Rescanning the same game within this time is instant. 0 = off.</small></div><input type="number" min="0" max="1440" data-key="cacheMinutes"></div>
+            <div class="field"><div><label>Debug port</label><small>Only change this if 9222 is used by something else.</small></div><input type="number" min="1024" max="65535" data-key="debugPort"></div>
+          </section>
+
+          <section class="pane" data-pane="hotkeys">
+            <p class="muted">Click a box and press a key combo. Backspace clears it. These work even when Flipnizzy is in the background.</p>
+            <div class="field"><div><label>Snip &amp; scan</label><small>Opens the snipping tool; the snip is scanned even if paused.</small></div><input class="hotkey" readonly data-key="hotkeys.snip"></div>
+            <div class="field"><div><label>Rescan clipboard</label></div><input class="hotkey" readonly data-key="hotkeys.scanClipboard"></div>
+            <div class="field"><div><label>Pause / resume</label></div><input class="hotkey" readonly data-key="hotkeys.togglePause"></div>
+            <div class="field"><div><label>Show / hide window</label></div><input class="hotkey" readonly data-key="hotkeys.toggleWindow"></div>
+          </section>
+        </div>
+        <div class="modal-foot">
+          <span class="muted" id="settings-version"></span>
+          <div class="grow"></div>
+          <button type="button" class="btn" id="settings-cancel">Cancel</button>
+          <button type="submit" class="btn primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div id="history" class="modal">
+    <div class="modal-card history-card">
+      <div class="history-head">
+        <h2>Scan history</h2>
+        <input id="history-search" placeholder="Search by game…" spellcheck="false" />
+        <button type="button" class="btn" id="history-clear">Clear all</button>
+        <button type="button" class="ib" id="history-close" data-icon="x" title="Close"></button>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </div>
+
+  <div id="drop" class="drop">Drop an image to scan it</div>
+  <div id="lightbox" class="lightbox"><img id="lightbox-img" alt="" /></div>
+  <div id="toast" class="toast" role="status"></div>
+
+  <datalist id="consoles">
+    <option value="Nintendo Switch 2"></option><option value="Nintendo Switch"></option>
+    <option value="PlayStation 5"></option><option value="PlayStation 4"></option><option value="PlayStation 3"></option>
+    <option value="PlayStation 2"></option><option value="PlayStation"></option><option value="PS Vita"></option><option value="PSP"></option>
+    <option value="Xbox Series X"></option><option value="Xbox One"></option><option value="Xbox 360"></option><option value="Xbox"></option>
+    <option value="Wii U"></option><option value="Wii"></option><option value="Nintendo 3DS"></option><option value="Nintendo DS"></option>
+    <option value="GameCube"></option><option value="Game Boy Advance"></option><option value="Nintendo 64"></option><option value="PC"></option>
+  </datalist>
+
+  <script src="app.js"></script>
+</body>
+</html>

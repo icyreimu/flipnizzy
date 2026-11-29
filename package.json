@@ -1,0 +1,58 @@
+{
+  "name": "flipnizzy",
+  "productName": "Flipnizzy",
+  "version": "2.1.0",
+  "description": "Screenshot a game bundle, get CeX trade-in and eBay sold prices instantly.",
+  "main": "main.js",
+  "author": "@icyreimu",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "icon": "node scripts/make-icon.js",
+    "dist": "npm run icon && electron-builder --win portable --x64",
+    "dist:installer": "npm run icon && electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "com.icyreimu.flipnizzy",
+    "productName": "Flipnizzy",
+    "copyright": "Made by @icyreimu",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/playwright-core/**"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "portable"
+      ]
+    },
+    "portable": {
+      "artifactName": "Flipnizzy-${version}.exe"
+    },
+    "nsis": {
+      "artifactName": "Flipnizzy-Setup-${version}.exe",
+      "oneClick": true
+    }
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "playwright-core": "^1.65.1"
+  },
+  "allowScripts": {
+    "protobufjs@7.6.6": true
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}
