@@ -1,6 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
+const invoke = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
 const listen = (channel) => (callback) => {
   const handler = (_event, payload) => callback(payload);
   ipcRenderer.on(channel, handler);
@@ -9,25 +10,28 @@ const listen = (channel) => (callback) => {
 
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,
-  init: () => ipcRenderer.invoke('app:init'),
-  saveSettings: (patch) => ipcRenderer.invoke('settings:save', patch),
-  listModels: (apiKey) => ipcRenderer.invoke('models:list', apiKey),
-  scanClipboard: () => ipcRenderer.invoke('scan:clipboard'),
-  scanImage: (bytes) => ipcRenderer.invoke('scan:image', bytes),
-  cancelScan: () => ipcRenderer.invoke('scan:cancel'),
-  addItem: (item) => ipcRenderer.invoke('item:add', item),
-  research: (item) => ipcRenderer.invoke('item:research', item),
-  togglePause: () => ipcRenderer.invoke('pause:toggle'),
-  snip: () => ipcRenderer.invoke('snip'),
-  browser: (action) => ipcRenderer.invoke('browser:action', action),
-  openExternal: (url) => ipcRenderer.invoke('open:external', url),
-  copyText: (text) => ipcRenderer.invoke('copy:text', text),
-  clearCache: () => ipcRenderer.invoke('cache:clear'),
-  listHistory: () => ipcRenderer.invoke('history:list'),
-  saveHistory: (entry) => ipcRenderer.invoke('history:save', entry),
-  deleteHistory: (id) => ipcRenderer.invoke('history:delete', id),
-  clearHistory: () => ipcRenderer.invoke('history:clear'),
-  saveFile: (file) => ipcRenderer.invoke('file:save', file),
+  init: invoke('app:init'),
+  saveSettings: invoke('settings:save'),
+  listModels: invoke('models:list'),
+  scanClipboard: invoke('scan:clipboard'),
+  scanImage: invoke('scan:image'),
+  cancelScan: invoke('scan:cancel'),
+  addItem: invoke('item:add'),
+  research: invoke('item:research'), // item may include parts: ['cex'] or ['ebay'] to redo only those
+  togglePause: invoke('pause:toggle'),
+  snip: invoke('snip'),
+  browser: invoke('browser:action'),
+  openExternal: invoke('open:external'),
+  copyText: invoke('copy:text'),
+  clearCache: invoke('cache:clear'),
+  listHistory: invoke('history:list'),
+  saveHistory: invoke('history:save'),
+  deleteHistory: invoke('history:delete'),
+  clearHistory: invoke('history:clear'),
+  saveFile: invoke('file:save'),
+  checkForUpdates: invoke('update:check'),
+  installUpdate: invoke('update:install'),
+  releaseNotes: invoke('update:notes'),
   onStatus: listen('status'),
   onLog: listen('log'),
   onState: listen('state'),
@@ -36,4 +40,5 @@ contextBridge.exposeInMainWorld('api', {
   onItemsAdd: listen('items:add'),
   onItemUpdate: listen('item:update'),
   onOpenSettings: listen('open-settings'),
+  onUpdate: listen('update'),
 });

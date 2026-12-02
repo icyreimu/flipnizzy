@@ -1,16 +1,22 @@
 {
   "name": "flipnizzy",
   "productName": "Flipnizzy",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Screenshot a game bundle, get CeX trade-in and eBay sold prices instantly.",
   "main": "main.js",
   "author": "@icyreimu",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/icyreimu/flipnizzy.git"
+  },
   "scripts": {
     "start": "electron .",
     "icon": "node scripts/make-icon.js",
-    "dist": "npm run icon && electron-builder --win portable --x64",
-    "dist:installer": "npm run icon && electron-builder --win nsis --x64"
+    "dist": "npm run icon && electron-builder --win --x64 --publish never",
+    "dist:installer": "npm run icon && electron-builder --win nsis --x64 --publish never",
+    "dist:portable": "npm run icon && electron-builder --win portable --x64 --publish never",
+    "release": "npm run icon && electron-builder --win --x64 --publish always"
   },
   "build": {
     "appId": "com.icyreimu.flipnizzy",
@@ -30,22 +36,41 @@
     "asarUnpack": [
       "node_modules/playwright-core/**"
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "icyreimu",
+        "repo": "flipnizzy",
+        "releaseType": "release"
+      }
+    ],
+    "releaseInfo": {
+      "releaseNotesFile": "RELEASE_NOTES.md"
+    },
     "win": {
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "target": [
-        "portable"
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
       ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Flipnizzy-Setup-${version}.exe",
+      "shortcutName": "Flipnizzy",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     },
     "portable": {
       "artifactName": "Flipnizzy-${version}.exe"
-    },
-    "nsis": {
-      "artifactName": "Flipnizzy-Setup-${version}.exe",
-      "oneClick": true
     }
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
+    "electron-updater": "^6.6.2",
     "playwright-core": "^1.65.1"
   },
   "allowScripts": {

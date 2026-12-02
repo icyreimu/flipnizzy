@@ -1,5 +1,7 @@
 'use strict';
-const { chromium } = require('playwright-core');
+// Loaded on first use, not at start-up — it's a big module and the window shouldn't wait for it.
+let chromium = null;
+const getChromium = () => chromium || (chromium = require('playwright-core').chromium);
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -116,7 +118,7 @@ class BrowserManager {
           await sleep(300);
         }
       }
-      const browser = await chromium.connectOverCDP(this.endpoint(), { timeout: 15000 });
+      const browser = await getChromium().connectOverCDP(this.endpoint(), { timeout: 15000 });
       this.browser = browser;
       this.context = browser.contexts()[0] || (await browser.newContext());
       this.pools = { cex: [], ebay: [] };

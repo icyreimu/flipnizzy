@@ -2,7 +2,7 @@
 const zlib = require('zlib');
 
 // Flipnizzy icon: violet→cyan rounded square with a white "F".
-// Drawn in code so the window, taskbar, tray, notifications and .exe all match.
+// Drawn in code so the window, taskbar, tray, notifications, installer and .exe all match.
 
 const FROM = [124, 92, 255];
 const TO = [34, 211, 238];
@@ -22,6 +22,7 @@ function glyph(u, v) {
   );
 }
 
+/** Straight (non-premultiplied) RGBA pixels, top row first. */
 function drawIcon(size) {
   const px = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) {
@@ -50,7 +51,13 @@ function drawIcon(size) {
   return px;
 }
 
-// Minimal PNG encoder (RGBA, no filtering).
+const pixelCache = new Map();
+function pixels(size) {
+  if (!pixelCache.has(size)) pixelCache.set(size, drawIcon(size));
+  return pixelCache.get(size);
+}
+
+// ── Minimal PNG encoder (RGBA, no filtering) ──
 const CRC_TABLE = new Int32Array(256).map((_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -86,10 +93,61 @@ function encodePng(rgba, w, h) {
   ]);
 }
 
-const cache = new Map();
+const pngCache = new Map();
 function iconPng(size) {
-  if (!cache.has(size)) cache.set(size, encodePng(drawIcon(size), size, size));
-  return cache.get(size);
+  if (!pngCache.has(size)) pngCache.set(size, encodePng(pixels(size), size, size));
+  return pngCache.get(size);
 }
 
-module.exports = { iconPng };
+// ── ICO encoder: classic 32-bit bitmaps for small sizes, PNG for 256 px ──
+function bitmapEntry(size) {
+  const rgba = pixels(size);
+  const header = Buffer.alloc(40);
+  header.writeUInt32LE(40, 0); // header size
+  header.writeInt32LE(size, 4); // width
+  header.writeInt32LE(size * 2, 8); // height: colour + mask
+  header.writeUInt16LE(1, 12); // planes
+  header.writeUInt16LE(32, 14); // bits per pixel
+  const maskStride = Math.ceil(size / 32) * 4;
+  const color = Buffer.alloc(size * size * 4);
+  const mask = Buffer.alloc(maskStride * size);
+  for (let y = 0; y < size; y++) {
+    const row = size - 1 - y; // bitmaps are stored bottom-up
+    for (let x = 0; x < size; x++) {
+      const s = (y * size + x) * 4;
+      const d = (row * size + x) * 4;
+      color[d] = rgba[s + 2]; // BGRA
+      color[d + 1] = rgba[s + 1];
+      color[d + 2] = rgba[s];
+      color[d + 3] = rgba[s + 3];
+      if (!rgba[s + 3]) mask[row * maskStride + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+  header.writeUInt32LE(color.length + mask.length, 20);
+  return Buffer.concat([header, color, mask]);
+}
+
+const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+
+function iconIco(sizes = ICO_SIZES) {
+  const images = sizes.map((s) => (s >= 256 ? iconPng(s) : bitmapEntry(s)));
+  const head = Buffer.alloc(6);
+  head.writeUInt16LE(0, 0);
+  head.writeUInt16LE(1, 2); // icon
+  head.writeUInt16LE(sizes.length, 4);
+  const dir = Buffer.alloc(16 * sizes.length);
+  let offset = head.length + dir.length;
+  sizes.forEach((s, i) => {
+    const o = i * 16;
+    dir[o] = s >= 256 ? 0 : s; // 0 means 256
+    dir[o + 1] = s >= 256 ? 0 : s;
+    dir.writeUInt16LE(1, o + 4); // colour planes
+    dir.writeUInt16LE(32, o + 6); // bits per pixel
+    dir.writeUInt32LE(images[i].length, o + 8);
+    dir.writeUInt32LE(offset, o + 12);
+    offset += images[i].length;
+  });
+  return Buffer.concat([head, dir, ...images]);
+}
+
+module.exports = { iconPng, iconIco };

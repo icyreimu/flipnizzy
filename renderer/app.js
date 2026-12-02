@@ -1,11 +1,13 @@
 'use strict';
-/* global api */
+/* global api, FlipPricing */
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const APP_NAME = 'Flipnizzy';
 const HANDLE = '@icyreimu';
+const RELEASES_URL = 'https://github.com/icyreimu/flipnizzy/releases';
+const { gbp, signed } = FlipPricing;
 
 const ICONS = {
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
@@ -25,6 +27,8 @@ const ICONS = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  update: '<circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4M12 16V8"/>',
 };
 const icon = (name) =>
   `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -38,6 +42,7 @@ const PLAT_SHORT = {
   'Game Boy': 'GB', 'Nintendo 64': 'N64', SNES: 'SNES', NES: 'NES', 'Sega Mega Drive': 'MD', Dreamcast: 'DC', PC: 'PC',
 };
 const BROWSER_LABEL = { connected: 'connected', connecting: 'starting…', error: 'failed to start', disconnected: 'closed', idle: 'not running' };
+const MODE_TEXT = { installer: 'installed', portable: 'portable', dev: 'running from source' };
 
 const state = {
   settings: null,
@@ -47,25 +52,29 @@ const state = {
   version: '',
   session: null,
   historyEntries: [],
+  update: null,
+  logo: '',
 };
 
 // ───────────────────────── helpers ─────────────────────────
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const gbp = (n) => (Number.isFinite(n) ? `£${n.toFixed(2)}` : '—');
-const signed = (n) => `${n >= 0 ? '+' : '−'}£${Math.abs(n).toFixed(2)}`;
-const median = (a) => {
-  if (!a.length) return null;
-  const s = [...a].sort((x, y) => x - y);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
-const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const thisYear = String(new Date().getFullYear());
 const shortDate = (d) => String(d || '').replace(new RegExp(`\\s+${thisYear}$`), '');
 const fmtDate = (ts) => new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const platShort = (p) => PLAT_SHORT[p] || String(p || '?').split(/\s+/).map((w) => w[0] || '').join('').slice(0, 4).toUpperCase();
 const cexSearchUrl = (it) => `https://uk.webuy.com/sell/search?stext=${encodeURIComponent([it.title, it.console].filter(Boolean).join(' '))}`;
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+// Animation frames pause while the window is hidden in the tray — fall back to a timer so totals and history still update.
+const nextFrame = (fn) => (document.hidden ? setTimeout(fn, 16) : requestAnimationFrame(fn));
+
+function timeAgo(ts) {
+  const mins = Math.round((Date.now() - ts) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  return hours < 24 ? `${hours} h ago` : fmtDate(ts);
+}
 
 let toastTimer = 0;
 function toast(message) {
@@ -73,7 +82,43 @@ function toast(message) {
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/** Tiny, safe markdown for release notes: headings, bullet lists, **bold**, `code` and [links](https://…). */
+function inlineMd(text) {
+  return esc(text)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => `<button type="button" class="link" data-open="${url}">${label}</button>`);
+}
+
+function renderMarkdown(md) {
+  const out = [];
+  let inList = false;
+  const closeList = () => {
+    if (inList) out.push('</ul>');
+    inList = false;
+  };
+  for (const raw of String(md || '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim() || /^<!--.*-->$/.test(line.trim())) {
+      closeList();
+    } else if ((m = /^#{1,6}\s+(.*)$/.exec(line))) {
+      closeList();
+      out.push(`<h4>${inlineMd(m[1])}</h4>`);
+    } else if ((m = /^\s*[-*+]\s+(.*)$/.exec(line))) {
+      if (!inList) out.push('<ul>');
+      inList = true;
+      out.push(`<li>${inlineMd(m[1])}</li>`);
+    } else {
+      closeList();
+      out.push(`<p>${inlineMd(line)}</p>`);
+    }
+  }
+  closeList();
+  return out.join('');
 }
 
 // ───────────────────────── header ─────────────────────────
@@ -121,19 +166,124 @@ function fillHints() {
   $('#btn-snip').title = `Snip part of the screen and scan it${hk.snip ? ` (${hk.snip})` : ''}`;
 }
 
+// ───────────────────────── updates ─────────────────────────
+function renderUpdate() {
+  const u = state.update;
+  const pill = $('#btn-update');
+  if (u && u.status === 'downloading') {
+    const pct = u.progress || 0;
+    pill.hidden = false;
+    pill.className = 'upd';
+    pill.title = `Downloading Flipnizzy ${u.version} in the background`;
+    pill.innerHTML = `${icon('update')}<span>Updating ${pct}%</span><span class="bar" style="width:${pct}%"></span>`;
+  } else if (u && u.status === 'ready') {
+    pill.hidden = false;
+    pill.className = 'upd ready';
+    pill.title = `Flipnizzy ${u.version} is downloaded — click to restart and install it`;
+    pill.innerHTML = `${icon('update')}<span>Restart to update</span>`;
+  } else {
+    pill.hidden = true;
+  }
+  renderUpdatePane();
+}
+
+function renderUpdatePane() {
+  const u = state.update;
+  if (!u || !state.settings) return;
+  const mode = MODE_TEXT[u.mode];
+  $('#u-title').textContent = `Flipnizzy v${u.current}${mode ? ` · ${mode}` : ''}`;
+  let text = '';
+  let kind = '';
+  switch (u.status) {
+    case 'unsupported':
+      text = u.mode === 'dev' ? 'Updates work in the built app (npm run dist).' : "This copy can't update itself — get the latest version from GitHub.";
+      break;
+    case 'idle':
+      text = state.settings.autoUpdate ? 'Checks for updates automatically.' : 'Automatic updates are off.';
+      break;
+    case 'checking':
+      text = 'Checking GitHub…';
+      break;
+    case 'downloading':
+      text = `Downloading v${u.version}… ${u.progress || 0}%`;
+      break;
+    case 'ready':
+      text = `v${u.version} is ready — restart Flipnizzy to install it.`;
+      kind = 'ok';
+      break;
+    case 'none':
+      text = `You're up to date${u.checkedAt ? ` · checked ${timeAgo(u.checkedAt)}` : ''}.`;
+      kind = 'ok';
+      break;
+    case 'error':
+      text = u.error || 'The update check failed.';
+      kind = 'error';
+      break;
+    default:
+      break;
+  }
+  const sub = $('#u-sub');
+  sub.className = `u-sub ${kind}`.trim();
+  sub.textContent = text;
+
+  const check = $('#u-check');
+  check.hidden = !u.supported || u.status === 'ready' || u.status === 'downloading';
+  check.disabled = u.status === 'checking';
+  $('#u-install').hidden = u.status !== 'ready';
+
+  const bar = $('#u-bar');
+  bar.hidden = u.status !== 'downloading';
+  $('span', bar).style.width = `${u.progress || 0}%`;
+
+  const notes = $('#u-notes');
+  const showNotes = (u.status === 'downloading' || u.status === 'ready') && Boolean(u.notes);
+  notes.hidden = !showNotes;
+  const sig = `${u.version}|${(u.notes || '').length}`;
+  if (showNotes && notes.dataset.sig !== sig) {
+    notes.dataset.sig = sig;
+    notes.innerHTML = renderMarkdown(u.notes);
+  }
+  const base = u.releasesUrl || RELEASES_URL;
+  $('#u-github').dataset.open = u.version && showNotes ? `${base}/tag/v${u.version}` : base;
+}
+
+async function installUpdate() {
+  toast('Restarting to update…');
+  const ok = await api.installUpdate();
+  if (ok === false) toast("Couldn't start the update — see the log");
+}
+
+async function showWhatsNew({ version, from }) {
+  const base = (state.update && state.update.releasesUrl) || RELEASES_URL;
+  if (state.logo) $('#wn-logo').src = state.logo;
+  $('#wn-title').textContent = `Updated to v${version}`;
+  $('#wn-sub').textContent = `${from ? `From v${from} — y` : 'Y'}our settings, history and eBay login carried over.`;
+  $('#wn-github').dataset.open = `${base}/tag/v${version}`;
+  $('#wn-notes').innerHTML = '<p class="muted">Loading release notes…</p>';
+  $('#whatsnew').classList.add('open');
+  let notes = '';
+  try {
+    notes = await api.releaseNotes(version);
+  } catch { /* offline */ }
+  $('#wn-notes').innerHTML = notes
+    ? renderMarkdown(notes)
+    : '<p class="muted">Couldn\'t load the release notes right now — they\'re on GitHub.</p>';
+}
+
+function closeWhatsNew() {
+  $('#whatsnew').classList.remove('open');
+}
+
 // ───────────────────────── cards ─────────────────────────
 function ebayStats(it) {
   if (it.ebay.status !== 'ok' || !it.ebay.data) return null;
-  const s = state.settings;
-  const sales = (it.ebay.data.sales || []).slice(0, s.ebayCount);
-  const prices = sales.map((x) => x.price + (s.ebayIncludePostage ? x.postage || 0 : 0));
-  const md = median(prices);
-  const mn = mean(prices);
-  return { sales, median: md, mean: mn, value: s.ebayStat === 'mean' ? mn : md };
+  return FlipPricing.ebayStats(it.ebay.data.sales, state.settings);
 }
 
-const errRow = (msg) =>
-  `<span class="err">${icon('alert')}${esc(msg)}<button type="button" class="retry" data-action="retry">Retry</button></span>`;
+const displayName = (it) => (it.cex.status === 'ok' && it.cex.data && it.cex.data.name) || it.title;
+
+const errRow = (msg, part) =>
+  `<span class="err">${icon('alert')}${esc(msg)}<button type="button" class="retry" data-action="retry" data-part="${part}">Retry</button></span>`;
 
 function cardHTML(it) {
   const cex = it.cex.status === 'ok' ? it.cex.data : null;
@@ -148,7 +298,7 @@ function cardHTML(it) {
 
   let cexRow;
   if (it.cex.status === 'loading') cexRow = '<span class="skel w1"></span>';
-  else if (it.cex.status === 'error') cexRow = errRow(it.cex.error);
+  else if (it.cex.status === 'error') cexRow = errRow(it.cex.error, 'cex');
   else if (!cex) cexRow = '<span class="muted">Not found on CeX</span>';
   else {
     cexRow = `<span class="pchip cash"><i>Cash</i>${gbp(cex.cash)}</span><span class="pchip voucher"><i>Voucher</i>${gbp(cex.voucher)}</span>`;
@@ -157,10 +307,16 @@ function cardHTML(it) {
 
   let ebayRow;
   const st = ebayStats(it);
+  const ed = it.ebay.status === 'ok' ? it.ebay.data : null;
+  const skipped = (ed && ed.skipped) || 0;
+  const skipTip = skipped
+    ? `Ignored ${plural(skipped, 'sold listing')} that weren't a clean sale of this game${ed.multi ? ` — ${ed.multi} were "choose your game" listings` : ''}`
+    : '';
   if (it.ebay.status === 'loading') ebayRow = '<span class="skel w2"></span>';
-  else if (it.ebay.status === 'error') ebayRow = errRow(it.ebay.error);
-  else if (!st || !st.sales.length) ebayRow = '<span class="muted">No recent sold listings</span>';
-  else {
+  else if (it.ebay.status === 'error') ebayRow = errRow(it.ebay.error, 'ebay');
+  else if (!st || !st.sales.length) {
+    ebayRow = `<span class="muted"${skipTip ? ` title="${esc(skipTip)}"` : ''}>No recent sold listings${skipped ? ` · ${skipped} skipped` : ''}</span>`;
+  } else {
     ebayRow = st.sales.map((sale, i) => {
       const tip = [
         sale.title || 'Open sold listing',
@@ -169,7 +325,8 @@ function cardHTML(it) {
       ].filter(Boolean).join(' · ');
       return `<button type="button" class="sale${sale.bestOffer ? ' bo' : ''}" data-action="sale" data-idx="${i}" title="${esc(tip)}">${gbp(sale.price)}${sale.date ? `<em>${esc(shortDate(sale.date))}</em>` : ''}</button>`;
     }).join('');
-    ebayRow += `<span class="stat">${state.settings.ebayStat === 'mean' ? 'avg' : 'median'} <b>${gbp(st.value)}</b></span>`;
+    const skipNote = skipped ? `<span class="skip" title="${esc(skipTip)}">${skipped} skipped</span>` : '';
+    ebayRow += `<span class="stat">${state.settings.ebayStat === 'mean' ? 'avg' : 'median'} <b>${gbp(st.value)}</b>${skipNote}</span>`;
   }
 
   const img = cex && cex.image ? `<img src="${esc(cex.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
@@ -266,14 +423,26 @@ function clearItems({ cancel = false } = {}) {
   setCost(null);
 }
 
-function research(it) {
-  it.confidence = 1;
+/** Looks a game up again. parts = ['cex'] or ['ebay'] redoes only that half. */
+function research(it, parts = null) {
+  const which = parts && parts.length ? parts : ['cex', 'ebay'];
+  if (!parts) it.confidence = 1;
   it.editing = false;
-  it.cex = { status: 'loading' };
-  it.ebay = { status: 'loading' };
+  for (const p of which) it[p] = { status: 'loading' };
   renderItem(it);
   scheduleTotals();
-  api.research({ id: it.id, title: it.title, console: it.console, condition: it.condition });
+  api.research({ id: it.id, title: it.title, console: it.console, condition: it.condition, parts: which });
+}
+
+function retryFailed() {
+  let n = 0;
+  for (const it of state.items.values()) {
+    const parts = ['cex', 'ebay'].filter((p) => it[p].status === 'error');
+    if (!parts.length) continue;
+    research(it, parts);
+    n++;
+  }
+  if (n) toast(`Retrying ${plural(n, 'game')}…`);
 }
 
 function saveEdit(it) {
@@ -304,14 +473,14 @@ function onListClick(e) {
       if (it.ebay.data && it.ebay.data.url) api.openExternal(it.ebay.data.url);
       break;
     case 'copy':
-      api.copyText((it.cex.data && it.cex.data.name) || it.title);
+      api.copyText(displayName(it));
       toast('Title copied');
       break;
     case 'remove':
       removeItem(it);
       break;
     case 'retry':
-      research(it);
+      research(it, btn.dataset.part ? [btn.dataset.part] : null);
       break;
     case 'edit': {
       it.editing = true;
@@ -333,41 +502,60 @@ function onListClick(e) {
   }
 }
 
+// ───────────────────────── sorting ─────────────────────────
+function sortValue(it, key) {
+  const cex = it.cex.status === 'ok' ? it.cex.data : null;
+  const st = ebayStats(it);
+  const ebay = st && st.value != null ? st.value : -1;
+  const cash = cex ? cex.cash || 0 : -1;
+  if (key === 'ebay') return ebay;
+  if (key === 'cash') return cash;
+  return Math.max(ebay, cash, cex ? cex.voucher || 0 : -1); // best value
+}
+
+function applySort() {
+  const items = [...state.items.values()];
+  if (!items.length || items.some((it) => it.editing)) return; // don't move cards while you're typing
+  const key = state.settings.listSort || 'scan';
+  if (key === 'name') {
+    items.sort((a, b) => displayName(a).localeCompare(displayName(b), undefined, { sensitivity: 'base', numeric: true }));
+  } else if (key !== 'scan') {
+    items.sort((a, b) => sortValue(b, key) - sortValue(a, key)); // stable: ties keep scan order
+  }
+  const list = $('#list');
+  items.forEach((it, i) => {
+    if (list.children[i] === it.el) return;
+    it.el.style.animation = 'none'; // moving a card shouldn't replay its entrance animation
+    list.insertBefore(it.el, list.children[i] || null);
+  });
+}
+
 // ───────────────────────── totals & verdict ─────────────────────────
 function computeTotals() {
-  const s = state.settings;
-  let n = 0;
-  let cash = 0;
-  let voucher = 0;
-  let ebay = 0;
-  let ebayCount = 0;
+  const games = [];
   let pending = 0;
   let pendingAll = 0;
+  let failed = 0;
   for (const it of state.items.values()) {
     const loading = it.cex.status === 'loading' || it.ebay.status === 'loading';
     if (loading) pendingAll++;
+    if (it.cex.status === 'error' || it.ebay.status === 'error') failed++;
     if (!it.included) continue;
-    n++;
     if (loading) pending++;
-    if (it.cex.status === 'ok' && it.cex.data) {
-      cash += it.cex.data.cash || 0;
-      voucher += it.cex.data.voucher || 0;
-    }
-    const st = ebayStats(it);
-    if (st && st.value != null) {
-      ebay += st.value;
-      ebayCount++;
-    }
+    games.push({
+      cex: it.cex.status === 'ok' && it.cex.data ? it.cex.data : null,
+      sales: it.ebay.status === 'ok' && it.ebay.data ? it.ebay.data.sales : null,
+    });
   }
-  const ebayNet = ebay * (1 - s.ebayFeePct / 100) - s.ebayPostageCost * ebayCount;
-  return { n, total: state.items.size, cash, voucher, ebay, ebayNet, pending, pendingAll };
+  const t = FlipPricing.totals(games, state.settings);
+  return { ...t, total: state.items.size, pending, pendingAll, failed };
 }
 
 function animateNumber(el, to) {
   const from = el._value ?? 0;
   el._value = to;
   cancelAnimationFrame(el._raf);
-  if (Math.abs(to - from) < 0.005) { el.textContent = gbp(to); return; }
+  if (document.hidden || Math.abs(to - from) < 0.005) { el.textContent = gbp(to); return; }
   const start = performance.now();
   const step = (now) => {
     const p = Math.min(1, (now - start) / 380);
@@ -382,7 +570,7 @@ let totalsQueued = false;
 function scheduleTotals() {
   if (totalsQueued) return;
   totalsQueued = true;
-  requestAnimationFrame(() => {
+  nextFrame(() => {
     totalsQueued = false;
     renderTotals();
   });
@@ -390,18 +578,37 @@ function scheduleTotals() {
 
 function renderVerdict(t) {
   const el = $('#verdict');
-  if (state.cost == null || !t.n) { el.hidden = true; return; }
-  const routes = [['CeX cash', t.cash], ['CeX voucher', t.voucher], ['eBay', t.ebayNet]];
-  const [route, value] = routes.reduce((a, b) => (b[1] > a[1] ? b : a));
-  const profit = value - state.cost;
-  const pct = state.cost > 0 ? Math.round((profit / state.cost) * 100) : null;
-  const target = state.settings.targetProfit;
-  const kind = profit > 0 && profit >= target ? 'good' : profit > 0 ? 'thin' : 'bad';
-  const title = { good: 'Good flip', thin: 'Thin margin', bad: 'Pass' }[kind];
+  const s = state.settings;
+  if (!t.n || !(t.cash > 0 || t.voucher > 0 || t.ebayNet > 0)) { el.hidden = true; return; }
+  const v = FlipPricing.verdict(t, state.cost, s.targetProfit);
+  const offer = Math.max(0, v.maxOffer);
+  const busy = t.pending ? ' · pricing…' : '';
   el.hidden = false;
-  el.className = `verdict ${kind}`;
-  el.title = `Target profit ${gbp(target)} — change it in Settings → eBay & profit`;
-  el.innerHTML = `<span class="v-title">${title}</span><span class="v-sub">${signed(profit)}${pct != null ? ` (${pct}%)` : ''} via ${route}${t.pending ? ' · pricing…' : ''}</span>`;
+  el.title = `Max offer = best route (${v.route}, ${gbp(v.value)}) minus your ${gbp(s.targetProfit)} target profit. Change the target in Settings → eBay & profit.`;
+  if (state.cost == null) {
+    el.className = 'verdict offer';
+    el.innerHTML = `<span class="v-title">${offer > 0 ? `Pay up to ${gbp(offer)}` : 'No profit at your target'}</span>`
+      + `<span class="v-sub">for ${gbp(s.targetProfit)} profit via ${v.route}${busy}</span>`;
+    return;
+  }
+  el.className = `verdict ${v.kind}`;
+  el.innerHTML = `<span class="v-title">${v.title}</span>`
+    + `<span class="v-sub">${signed(v.profit)}${v.pct != null ? ` (${v.pct}%)` : ''} via ${v.route}${busy}</span>`
+    + `<span class="v-offer">Max offer <b>${gbp(offer)}</b></span>`;
+}
+
+function renderListBar(t) {
+  const bar = $('#list-bar');
+  bar.hidden = state.items.size === 0;
+  if (bar.hidden) return;
+  const parts = [plural(state.items.size, 'game')];
+  if (t.pendingAll) parts.push(`${t.pendingAll} pricing…`);
+  if (t.failed) parts.push(`${t.failed} need${t.failed === 1 ? 's' : ''} a retry`);
+  const excluded = state.items.size - t.n;
+  if (excluded > 0) parts.push(`${excluded} left out of totals`);
+  $('#list-summary').textContent = parts.join(' · ');
+  $('#btn-retry-failed').hidden = !t.failed;
+  $('#retry-failed-label').textContent = `Retry failed (${t.failed})`;
 }
 
 function renderTotals() {
@@ -434,6 +641,8 @@ function renderTotals() {
   }
   if (best && best.value > state.cost) best.el.classList.add('best');
   renderVerdict(t);
+  renderListBar(t);
+  applySort();
   $('#btn-clear').disabled = state.items.size === 0;
   $('#empty').hidden = state.items.size > 0;
   scheduleHistorySave(t);
@@ -567,6 +776,8 @@ function summaryText() {
   }
   const t = computeTotals();
   lines.push('', `TOTAL (${t.n} games) — CeX ${gbp(t.cash)} cash / ${gbp(t.voucher)} voucher — eBay ${gbp(t.ebay)} (${s.ebayStat === 'mean' ? 'average' : 'median'})`);
+  const v = FlipPricing.verdict(t, state.cost, s.targetProfit);
+  if (t.n && v.value > 0) lines.push(`Max offer for ${gbp(s.targetProfit)} profit: ${gbp(Math.max(0, v.maxOffer))} (via ${v.route})`);
   if (state.cost != null) {
     lines.push(`Bundle price ${gbp(state.cost)} → cash ${signed(t.cash - state.cost)}, voucher ${signed(t.voucher - state.cost)}, eBay ${signed(t.ebayNet - state.cost)}`);
   }
@@ -601,9 +812,11 @@ function toCsv() {
     ]);
   }
   const t = computeTotals();
+  const v = FlipPricing.verdict(t, state.cost, state.settings.targetProfit);
   rows.push([]);
   rows.push(['TOTAL', '', '', '', t.n, money2(t.cash), money2(t.voucher), '', money2(t.ebay)]);
   if (state.cost != null) rows.push(['Bundle price', '', '', '', '', money2(state.cost)]);
+  if (t.n && v.value > 0) rows.push([`Max offer (for ${gbp(state.settings.targetProfit)} profit via ${v.route})`, '', '', '', '', money2(Math.max(0, v.maxOffer))]);
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
 
@@ -660,6 +873,7 @@ function openSettings(tab) {
   $('#s-profile').placeholder = s.defaultProfileDir || '';
   $('#ai-welcome').hidden = s.apiKeySet;
   $('#settings-version').innerHTML = `${APP_NAME} v${esc(state.version)} · made by <b>${HANDLE}</b>`;
+  renderUpdatePane();
   showTab(typeof tab === 'string' ? tab : s.apiKeySet ? 'general' : 'ai');
   $('#settings').classList.add('open');
   if (s.apiKeySet && !$('#model-options').children.length) loadModels();
@@ -690,6 +904,7 @@ async function saveSettingsForm(e) {
   syncModeSeg();
   fillHints();
   renderAll();
+  renderUpdatePane();
   closeSettings();
   toast('Settings saved');
 }
@@ -773,6 +988,30 @@ function wire() {
     });
   }
 
+  // Updates
+  $('#btn-update').addEventListener('click', () => {
+    if (state.update && state.update.status === 'ready') installUpdate();
+    else openSettings('updates');
+  });
+  $('#u-check').addEventListener('click', async () => {
+    const u = await api.checkForUpdates();
+    if (u) {
+      state.update = u;
+      renderUpdate();
+    }
+  });
+  $('#u-install').addEventListener('click', installUpdate);
+  $('#wn-close').addEventListener('click', closeWhatsNew);
+  $('#wn-ok').addEventListener('click', closeWhatsNew);
+  $('#whatsnew').addEventListener('mousedown', (e) => { if (e.target.id === 'whatsnew') closeWhatsNew(); });
+
+  // List bar
+  $('#btn-retry-failed').addEventListener('click', retryFailed);
+  $('#list-sort').addEventListener('change', async (e) => {
+    state.settings = await api.saveSettings({ listSort: e.target.value });
+    applySort();
+  });
+
   $('#manual').addEventListener('submit', (e) => {
     e.preventDefault();
     const title = $('#m-title').value.trim();
@@ -816,6 +1055,7 @@ function wire() {
       e.stopPropagation();
       it.editing = false;
       renderItem(it);
+      scheduleTotals();
     }
   });
 
@@ -923,6 +1163,7 @@ function wire() {
       openHistory();
     } else if (e.key === 'Escape') {
       if ($('#lightbox').classList.contains('open')) $('#lightbox').classList.remove('open');
+      else if ($('#whatsnew').classList.contains('open')) closeWhatsNew();
       else if ($('#history').classList.contains('open')) closeHistory();
       else if ($('#settings').classList.contains('open')) closeSettings();
     }
@@ -940,6 +1181,12 @@ function listen() {
     setBrowserState(browser);
   });
   api.onOpenSettings((tab) => openSettings(tab));
+  api.onUpdate((u) => {
+    const was = state.update && state.update.status;
+    state.update = u;
+    renderUpdate();
+    if (u.status === 'ready' && was !== 'ready') toast(`Flipnizzy ${u.version} is ready — click "Restart to update" when you're free`);
+  });
   api.onScanStart(({ mode, preview, thumb }) => {
     if (mode === 'replace') clearItems();
     const session = ensureSession();
@@ -981,7 +1228,9 @@ function listen() {
   state.settings = boot.settings;
   state.paused = boot.paused;
   state.version = boot.version;
-  if (boot.logo) $('#logo').src = boot.logo;
+  state.update = boot.update || null;
+  state.logo = boot.logo || '';
+  if (state.logo) $('#logo').src = state.logo;
 
   applyTheme();
   syncModeSeg();
@@ -989,9 +1238,12 @@ function listen() {
   setStatus(boot.status);
   setBrowserState(boot.browser);
   fillHints();
+  $('#list-sort').value = state.settings.listSort || 'scan';
   for (const entry of boot.logs) addLog(entry);
   listen();
+  renderUpdate();
   renderTotals();
 
   if (!state.settings.apiKeySet) openSettings('ai');
+  if (boot.whatsNew) showWhatsNew(boot.whatsNew);
 })();

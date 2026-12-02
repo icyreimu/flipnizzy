@@ -13,6 +13,7 @@
     <div id="status" class="status busy" role="status"><span class="status-dot"></span><span id="status-text">Starting…</span></div>
     <div class="grow"></div>
     <nav class="toolbar">
+      <button class="upd" id="btn-update" hidden></button>
       <button class="bstate" id="browser-state" title="Scraper browser — click to show it"></button>
       <button class="tb" id="btn-snip" data-icon="scissors" title="Snip part of the screen and scan it"><span>Snip</span></button>
       <button class="tb" id="btn-scan" data-icon="scan" title="Scan the image on your clipboard"><span>Scan</span></button>
@@ -49,6 +50,21 @@
         </select>
         <button class="btn primary" type="submit">Look up</button>
       </form>
+
+      <div id="list-bar" class="list-bar" hidden>
+        <span id="list-summary" class="muted"></span>
+        <div class="grow"></div>
+        <button type="button" class="btn small" id="btn-retry-failed" data-icon="refresh" title="Look up every price that failed again" hidden><span id="retry-failed-label">Retry failed</span></button>
+        <label class="sort" title="Order of the games below">Sort
+          <select id="list-sort">
+            <option value="scan">Scan order</option>
+            <option value="value">Best value</option>
+            <option value="ebay">eBay price</option>
+            <option value="cash">CeX cash</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
 
       <div id="list" class="list"></div>
 
@@ -91,6 +107,7 @@
         <button type="button" data-tab="ebay">eBay &amp; profit</button>
         <button type="button" data-tab="browser">Browser</button>
         <button type="button" data-tab="hotkeys">Hotkeys</button>
+        <button type="button" data-tab="updates">Updates</button>
       </aside>
       <form class="modal-body" id="settings-form" autocomplete="off">
         <div class="panes">
@@ -108,8 +125,9 @@
             <h3>Window</h3>
             <label class="field toggle"><div><span class="name">Always on top</span><small>Keep Flipnizzy above other windows.</small></div><input type="checkbox" data-key="alwaysOnTop"><span class="sw"></span></label>
             <label class="field toggle"><div><span class="name">Close to tray</span><small>The X button hides the window; quit from the tray icon.</small></div><input type="checkbox" data-key="minimizeToTray"><span class="sw"></span></label>
-            <label class="field toggle"><div><span class="name">Notifications</span><small>Pop up when a bundle is priced while the window is hidden.</small></div><input type="checkbox" data-key="notifications"><span class="sw"></span></label>
-            <label class="field toggle"><div><span class="name">Start with Windows</span><small>Starts hidden in the tray (installed app only).</small></div><input type="checkbox" data-key="launchAtLogin"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Remind me it's still running</span><small>Shows a notification when closing hides Flipnizzy in the tray.</small></div><input type="checkbox" data-key="trayNotice"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Notifications</span><small>Pops up the prices when a bundle is priced while the window is hidden.</small></div><input type="checkbox" data-key="notifications"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Start with Windows</span><small>Starts hidden in the tray when you sign in.</small></div><input type="checkbox" data-key="launchAtLogin"><span class="sw"></span></label>
           </section>
 
           <section class="pane" data-pane="ai">
@@ -131,10 +149,11 @@
             <label class="field toggle"><div><span class="name">Used condition only</span></div><input type="checkbox" data-key="ebayUsedOnly"><span class="sw"></span></label>
             <label class="field toggle"><div><span class="name">Video Games category only</span><small>Filters out guides, empty cases and accessories.</small></div><input type="checkbox" data-key="ebayCategoryOnly"><span class="sw"></span></label>
             <label class="field toggle"><div><span class="name">Ignore bundles &amp; job lots</span></div><input type="checkbox" data-key="ebayExcludeBundles"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Ignore "choose your game" listings</span><small>Skips multi-game listings where the buyer picks a title, and price ranges like £2 to £25.</small></div><input type="checkbox" data-key="ebayExcludeMulti"><span class="sw"></span></label>
             <label class="field toggle"><div><span class="name">Add buyer postage to sold prices</span></div><input type="checkbox" data-key="ebayIncludePostage"><span class="sw"></span></label>
             <label class="field toggle"><div><span class="name">eBay fast mode</span><small>Skips images on eBay pages so they load quicker. Never used on CeX (it trips Cloudflare). Turn it off if eBay starts showing bot checks.</small></div><input type="checkbox" data-key="ebayFastMode"><span class="sw"></span></label>
             <h3>Profit</h3>
-            <div class="field"><div><label>Target profit (£)</label><small>A bundle is a "Good flip" when the best route beats this.</small></div><input type="number" min="0" step="0.5" data-key="targetProfit"></div>
+            <div class="field"><div><label>Target profit (£)</label><small>A bundle is a "Good flip" when the best route beats this. Also sets the max offer.</small></div><input type="number" min="0" step="0.5" data-key="targetProfit"></div>
             <div class="field"><div><label>Your selling fees (%)</label><small>Taken off eBay prices for the "net" figure and profit.</small></div><input type="number" min="0" max="60" step="0.1" data-key="ebayFeePct"></div>
             <div class="field"><div><label>Your postage cost per game (£)</label><small>Also taken off the net eBay figure.</small></div><input type="number" min="0" max="50" step="0.01" data-key="ebayPostageCost"></div>
           </section>
@@ -165,6 +184,26 @@
             <div class="field"><div><label>Pause / resume</label></div><input class="hotkey" readonly data-key="hotkeys.togglePause"></div>
             <div class="field"><div><label>Show / hide window</label></div><input class="hotkey" readonly data-key="hotkeys.toggleWindow"></div>
           </section>
+
+          <section class="pane" data-pane="updates">
+            <label class="field toggle"><div><span class="name">Update automatically</span><small>Checks GitHub every few hours and downloads new versions in the background. They install when you restart Flipnizzy.</small></div><input type="checkbox" data-key="autoUpdate"><span class="sw"></span></label>
+            <div class="update-box">
+              <div class="u-head">
+                <div>
+                  <div class="u-title" id="u-title">Flipnizzy</div>
+                  <div class="u-sub" id="u-sub"></div>
+                </div>
+                <div class="u-actions">
+                  <button type="button" class="btn" id="u-check">Check now</button>
+                  <button type="button" class="btn primary" id="u-install" hidden>Restart &amp; update</button>
+                </div>
+              </div>
+              <div class="u-bar" id="u-bar" hidden><span></span></div>
+              <div class="notes" id="u-notes" hidden></div>
+            </div>
+            <p class="muted u-keep">Your settings, scan history, API key and eBay login are kept in your user folder and carry over to every update.</p>
+            <button type="button" class="link" id="u-github" data-open="https://github.com/icyreimu/flipnizzy/releases">All releases on GitHub →</button>
+          </section>
         </div>
         <div class="modal-foot">
           <span class="muted" id="settings-version"></span>
@@ -189,6 +228,24 @@
     </div>
   </div>
 
+  <!-- What's new (shown once after an update) -->
+  <div id="whatsnew" class="modal">
+    <div class="modal-card wn-card">
+      <div class="wn-head">
+        <img id="wn-logo" alt="" />
+        <div><h2 id="wn-title">Flipnizzy updated</h2><div class="muted" id="wn-sub"></div></div>
+        <div class="grow"></div>
+        <button type="button" class="ib" id="wn-close" data-icon="x" title="Close"></button>
+      </div>
+      <div class="notes wn-body" id="wn-notes"></div>
+      <div class="modal-foot">
+        <button type="button" class="link" id="wn-github" data-open="https://github.com/icyreimu/flipnizzy/releases">View on GitHub →</button>
+        <div class="grow"></div>
+        <button type="button" class="btn primary" id="wn-ok">Got it</button>
+      </div>
+    </div>
+  </div>
+
   <div id="drop" class="drop">Drop an image to scan it</div>
   <div id="lightbox" class="lightbox"><img id="lightbox-img" alt="" /></div>
   <div id="toast" class="toast" role="status"></div>
@@ -202,6 +259,7 @@
     <option value="GameCube"></option><option value="Game Boy Advance"></option><option value="Nintendo 64"></option><option value="PC"></option>
   </datalist>
 
+  <script src="pricing.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

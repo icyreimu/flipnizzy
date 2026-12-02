@@ -4,3 +4,5 @@ build/
 config.json
 *.log
 .env
+build/icon.png
+build/icon.ico

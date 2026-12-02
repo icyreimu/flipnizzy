@@ -3,6 +3,9 @@ const { app, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
+// Bump this when a release needs to reshape saved settings, and add a step to migrate().
+const SCHEMA_VERSION = 2;
+
 const DEFAULTS = Object.freeze({
   model: 'gemini-3.5-flash-lite',
   theme: 'dark',
@@ -11,6 +14,7 @@ const DEFAULTS = Object.freeze({
   minImageSize: 200,
   autoFillPrice: true,
   saveHistory: true,
+  listSort: 'scan',
   concurrency: 3,
   cacheMinutes: 30,
   ebayCount: 5,
@@ -19,6 +23,7 @@ const DEFAULTS = Object.freeze({
   ebayUsedOnly: false,
   ebayCategoryOnly: true,
   ebayExcludeBundles: true,
+  ebayExcludeMulti: true,
   ebayIncludePostage: false,
   ebayFeePct: 0,
   ebayPostageCost: 0,
@@ -32,10 +37,14 @@ const DEFAULTS = Object.freeze({
   debugPort: 9222,
   alwaysOnTop: false,
   minimizeToTray: true,
+  trayNotice: true,
   notifications: true,
   launchAtLogin: false,
+  autoUpdate: true,
   hotkeys: { scanClipboard: 'Alt+Shift+S', snip: 'Alt+Shift+X', togglePause: 'Alt+Shift+P', toggleWindow: 'Alt+Shift+C' },
   window: null,
+  lastVersion: '',
+  schemaVersion: SCHEMA_VERSION,
 });
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -84,9 +93,38 @@ async function decryptKey(b64) {
   return '';
 }
 
+const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+/** Reads settings.json; if it's damaged, keeps a copy of it and falls back to the last good backup. */
+function readSettingsFile() {
+  const file = settingsFile();
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (isObject(raw)) return { raw, fromFile: true };
+    throw new Error('settings.json is not an object');
+  } catch (e) {
+    if (e.code !== 'ENOENT') {
+      try { fs.copyFileSync(file, `${file}.broken-${Date.now()}`); } catch { /* ignore */ }
+    }
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(`${file}.bak`, 'utf8'));
+    if (isObject(raw)) return { raw, fromFile: false };
+  } catch { /* no backup yet */ }
+  return { raw: {}, fromFile: false };
+}
+
+/** Upgrades settings saved by older versions. New options simply pick up their defaults. */
+function migrate(raw) {
+  const from = Number(raw.schemaVersion) || 1;
+  // 1 → 2 (v2.2.0): auto-update, tray notice, "choose your game" filter and list sort — defaults are fine.
+  if (from < SCHEMA_VERSION) raw.schemaVersion = SCHEMA_VERSION;
+  return raw;
+}
+
 async function load() {
-  let raw = {};
-  try { raw = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { /* first run */ }
+  const { raw: loaded, fromFile } = readSettingsFile();
+  const raw = migrate(loaded);
   const s = { ...DEFAULTS, ...raw, hotkeys: { ...DEFAULTS.hotkeys, ...(raw.hotkeys || {}) } };
   s.apiKey = '';
   try {
@@ -101,6 +139,8 @@ async function load() {
   };
   delete s.apiKeyEnc;
   delete s.apiKeyPlain;
+  // Keep a known-good copy to recover from if settings.json ever gets damaged.
+  if (fromFile) fs.copyFile(settingsFile(), `${settingsFile()}.bak`, () => {});
   return s;
 }
 
@@ -129,4 +169,4 @@ function toPublic(s) {
   };
 }
 
-module.exports = { DEFAULTS, load, save, setApiKey, toPublic, defaultProfileDir };
+module.exports = { DEFAULTS, SCHEMA_VERSION, load, save, setApiKey, toPublic, defaultProfileDir };

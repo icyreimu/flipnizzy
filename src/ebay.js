@@ -8,7 +8,32 @@ const POSTAGE = /\+\s*£\s*([\d,]+(?:\.\d{1,2})?)\s*(?:postage|delivery|shipping
 const BUNDLE = /\b(bundle|job\s?lot|joblot|games?\s+lot)\b|\bx\s?\d+\b|\b\d+\s*games\b/i;
 const LOOSE = /\b(?:cart(?:ridge)?|disc|game)\s+only\b|\bno\s+(?:case|box)\b|\bunboxed\b|\bloose\b/i;
 const PARTS_ONLY = /\b(?:case|box|cover|artwork|manual|steelbook)\s+only\b|\bempty\s+case\b|\breplacement\s+case\b/i;
+
+// "Choose your game" listings: one listing, lots of games, the buyer picks one from a drop-down.
+// Their sold price is whatever variation sold, so it says nothing about the game we're pricing.
+const MULTI_CHOICE = new RegExp([
+  String.raw`\bchoos(?:e|ing)\b`,
+  String.raw`\bpick[\s-]*(?:&|and|n|['’]n['’]?)[\s-]*(?:mix|choose)\b`,
+  String.raw`\b(?:pick|select)[\s-]+(?:your|ur|yr|a|any|from|the|one|game|games|title|titles)\b`,
+  String.raw`\byou\s+(?:pick|choose|select)\b`,
+  String.raw`\bmix\s*(?:&|and|n)\s*match\b`,
+  String.raw`\b(?:build|make|create)[\s-]+(?:your|ur)[\s-]+(?:own[\s-]+)?bundle\b`,
+  String.raw`\b(?:your|ur)\s+choice\b`,
+  String.raw`\bchoice\s+of\b`,
+  String.raw`\bmulti[\s-]*(?:listing|choice|variation)s?\b`,
+  String.raw`\bmultiple\s+(?:titles|games|listings)\b`,
+  String.raw`\b(?:titles|games)\s+(?:available|to\s+choose)\b`,
+  String.raw`\b(?:various|many|huge\s+selection\s+of)\s+(?:titles|games)\b`,
+  String.raw`\b(?:from|on)\s+(?:the\s+)?(?:list|menu|drop[\s-]?down)\b`,
+  String.raw`\bdrop[\s-]?down\b`,
+  String.raw`\bupdated\s+(?:daily|weekly|regularly)\b`,
+  String.raw`\bper\s+(?:game|title)\b`,
+  String.raw`\ba\s?-\s?z\b`,
+  String.raw`\bfrom\s+£\s?\d`,
+].join('|'), 'i');
+
 const MAX_SALES = 10;
+const MAX_ROWS = 40;
 const money = (s) => parseFloat(String(s).replace(/,/g, ''));
 
 function buildUrl(item, s) {
@@ -16,6 +41,7 @@ function buildUrl(item, s) {
   if (item.condition === 'LOOSE_CARTRIDGE') words.push('cartridge only');
   if (item.condition === 'LOOSE_DISC') words.push('disc only');
   if (s.ebayExcludeBundles && !BUNDLE.test(item.title)) words.push('-bundle -joblot');
+  if (s.ebayExcludeMulti && !/\bchoos/i.test(item.title)) words.push('-choose');
   const params = new URLSearchParams({
     _nkw: words.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
     LH_Sold: '1',
@@ -30,7 +56,7 @@ function buildUrl(item, s) {
 }
 
 /** Runs inside the eBay page. Stops at the "results matching fewer words" divider. */
-function extractResults() {
+function extractResults(maxRows) {
   const head = `${document.title || ''} ${document.body ? document.body.innerText.slice(0, 800) : ''}`;
   if (/pardon our interruption|checking your browser|verify (that )?you('|’)?re (a )?human/i.test(head) || location.pathname.includes('/splashui/')) {
     return { challenge: true, items: [], empty: false };
@@ -57,20 +83,23 @@ function extractResults() {
       .trim()
       .split('\n')[0];
     items.push({ text, link: link.href.split('?')[0], title });
-    if (items.length >= 25) break;
+    if (items.length >= maxRows) break;
   }
   return { challenge: false, items, empty: !items.length && /no exact matches found|\b0 results/i.test(body) };
 }
 
 function parseSale({ text, link, title }) {
   let price = null;
+  let range = false;
   for (const m of text.matchAll(PRICE)) {
     const before = text.slice(Math.max(0, m.index - 3), m.index);
-    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 12);
     if (/\+\s*$/.test(before)) continue; // "+£2.99 postage"
-    if (/^\s*to\s*£/i.test(after)) continue; // price range
     const v = money(m[1]);
-    if (v > 0) { price = v; break; }
+    if (!(v > 0)) continue;
+    price = v;
+    // "£1.99 to £24.99" = a multi-variation listing, not one game's price.
+    range = /^\s*to\s*£/i.test(text.slice(m.index + m[0].length, m.index + m[0].length + 12));
+    break;
   }
   if (price == null) return null;
   let postage = null;
@@ -78,16 +107,19 @@ function parseSale({ text, link, title }) {
   if (pm) postage = money(pm[1]);
   else if (/free (?:postage|delivery|shipping)/i.test(text)) postage = 0;
   const dm = text.match(FULL_DATE) || text.match(SHORT_DATE);
-  return { price, postage, date: dm ? dm[1] : '', link, title, bestOffer: /best offer accepted/i.test(text) };
+  return { price, postage, range, date: dm ? dm[1] : '', link, title, bestOffer: /best offer accepted/i.test(text) };
 }
 
-function keepSale(sale, item, s) {
+/** Why a sold listing shouldn't count for this game ('' = keep it). */
+function rejectReason(sale, item, s) {
+  if (s.ebayExcludeMulti && sale.range) return 'multi';
   const t = sale.title || '';
-  if (!t) return true;
-  if (PARTS_ONLY.test(t)) return false;
-  if (s.ebayExcludeBundles && BUNDLE.test(t) && !BUNDLE.test(item.title)) return false;
-  if (item.condition === 'BOXED' && LOOSE.test(t) && !LOOSE.test(item.title)) return false;
-  return true;
+  if (!t) return '';
+  if (s.ebayExcludeMulti && MULTI_CHOICE.test(t) && !MULTI_CHOICE.test(item.title)) return 'multi';
+  if (PARTS_ONLY.test(t)) return 'parts';
+  if (s.ebayExcludeBundles && BUNDLE.test(t) && !BUNDLE.test(item.title)) return 'bundle';
+  if (item.condition === 'BOXED' && LOOSE.test(t) && !LOOSE.test(item.title)) return 'loose';
+  return '';
 }
 
 async function lookupEbay(page, url, item, settings) {
@@ -96,7 +128,7 @@ async function lookupEbay(page, url, item, settings) {
   const deadline = Date.now() + 8000;
   let challengeUntil = 0;
   for (;;) {
-    data = await page.evaluate(extractResults).catch(() => null);
+    data = await page.evaluate(extractResults, MAX_ROWS).catch(() => null);
     if (data && data.challenge) {
       if (!challengeUntil) challengeUntil = Date.now() + 12000;
       if (Date.now() > challengeUntil) {
@@ -113,12 +145,26 @@ async function lookupEbay(page, url, item, settings) {
     await page.waitForTimeout(150);
   }
   const sales = [];
+  const seen = new Set();
+  let skipped = 0;
+  let multi = 0;
   for (const raw of (data && data.items) || []) {
     const sale = parseSale(raw);
-    if (sale && keepSale(sale, item, settings)) sales.push(sale);
+    if (!sale) continue;
+    if (sale.link) {
+      if (seen.has(sale.link)) continue; // same listing twice
+      seen.add(sale.link);
+    }
+    const reason = rejectReason(sale, item, settings);
+    if (reason) {
+      skipped++;
+      if (reason === 'multi') multi++;
+      continue;
+    }
+    sales.push(sale);
     if (sales.length >= MAX_SALES) break;
   }
-  return { url, sales };
+  return { url, sales, skipped, multi };
 }
 
 module.exports = { buildUrl, lookupEbay };

@@ -145,4 +145,9 @@ function friendlyError(e) {
   return first.length > 160 ? `${first.slice(0, 160)}…` : first;
 }
 
-module.exports = { identifyGames, listModels, friendlyError };
+/** Loads the Gemini SDK in the background so the first scan doesn't wait for it. */
+async function warm() {
+  if (!sdk) sdk = await import('@google/genai');
+}
+
+module.exports = { identifyGames, listModels, friendlyError, warm };

@@ -452,3 +452,72 @@ kbd {
 .pchip.ebay-t { color: var(--amber); }
 .h-empty { padding: 50px 20px; text-align: center; color: var(--muted); }
 #settings-version b { color: var(--text); }
+
+/* ── Flipnizzy 2.2 additions ── */
+
+/* update pill in the title bar */
+.upd {
+  position: relative; overflow: hidden;
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; margin-right: 6px; padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text);
+  font-size: 12px; font-weight: 650; white-space: nowrap;
+  animation: card-in .25s both;
+}
+.upd .ic { width: 14px; height: 14px; color: var(--accent); }
+.upd:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.upd.ready { border-color: color-mix(in srgb, var(--green) 55%, transparent); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.upd.ready .ic { color: var(--green); }
+.upd .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); transition: width .3s; }
+
+/* sort / retry bar above the list */
+.list-bar { display: flex; align-items: center; gap: 8px; margin: -4px 0 10px; padding: 0 2px; font-size: 12px; }
+.list-bar .sort { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.list-bar select {
+  height: 26px; padding: 0 6px; border-radius: 7px; outline: none;
+  border: 1px solid var(--border); background: var(--panel);
+}
+.list-bar select:focus { border-color: var(--accent); }
+.btn.small { height: 26px; padding: 0 10px; font-size: 12px; }
+.btn.small .ic { width: 14px; height: 14px; }
+.stat .skip { margin-left: 6px; font-size: 11px; color: var(--faint); }
+
+/* verdict: max offer */
+.verdict.offer { border-style: dashed; }
+.verdict.offer .v-title { color: var(--text); }
+.verdict .v-offer { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.verdict .v-offer b { color: var(--text); font-weight: 650; }
+
+/* Settings → Updates */
+.update-box { display: grid; gap: 10px; margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+.u-head { display: flex; align-items: center; gap: 12px; }
+.u-head > div:first-child { flex: 1; min-width: 0; }
+.u-title { font-size: 14px; font-weight: 700; }
+.u-sub { font-size: 12px; color: var(--muted); }
+.u-sub.ok { color: var(--green); }
+.u-sub.error { color: var(--red); }
+.u-actions { display: flex; gap: 6px; }
+.u-bar { height: 6px; border-radius: 999px; background: var(--hover); overflow: hidden; }
+.u-bar span { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s; }
+.u-keep { margin: 14px 0 6px; font-size: 12px; }
+#u-notes { max-height: 220px; overflow-y: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+
+/* release notes (Settings → Updates and What's new) */
+.notes { font-size: 13px; line-height: 1.55; user-select: text; }
+.notes h4 { margin: 12px 0 4px; font-size: 13px; }
+.notes h4:first-child { margin-top: 0; }
+.notes p { margin: 4px 0 8px; }
+.notes ul { margin: 4px 0 8px; padding-left: 18px; }
+.notes li { margin: 3px 0; }
+.notes code { padding: 1px 5px; border-radius: 4px; background: var(--hover); font: 12px var(--mono); }
+.notes .link { font-size: inherit; }
+
+/* What's new */
+.modal-card.wn-card {
+  width: min(560px, calc(100vw - 48px)); height: auto; max-height: calc(100vh - 80px);
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.wn-head { display: flex; align-items: center; gap: 12px; padding: 18px 20px 12px; }
+.wn-head img { width: 40px; height: 40px; flex: none; }
+.wn-head h2 { margin: 0; font-size: 17px; }
+.wn-body { overflow-y: auto; padding: 4px 22px 18px; }
