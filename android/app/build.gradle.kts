@@ -37,6 +37,14 @@ android {
     }
 
     signingConfigs {
+        // One shared key for debug/test builds (checked in on purpose, it guards nothing), so every
+        // build from Android Studio or CI installs over the last one and keeps your sign-ins.
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (releaseStore != null) {
             create("release") {
                 storeFile = rootProject.file(releaseStore)

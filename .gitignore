@@ -18,6 +18,7 @@ android/keystore.properties
 # Signing keys: never commit these
 *.jks
 *.keystore
+!android/debug.keystore
 *.key
 *.key.pub
 
