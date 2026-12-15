@@ -4,7 +4,7 @@ package com.icyreimu.flipnizzy.core
 data class Settings(
     val model: String = DEFAULT_MODEL,
     val theme: String = "system", // system | dark | light
-    val dynamicColor: Boolean = false,
+    val dynamicColor: Boolean = true,
     val newScanMode: String = "replace", // replace | append
     val autoFillPrice: Boolean = true,
     val saveHistory: Boolean = true,
@@ -24,7 +24,8 @@ data class Settings(
     val ebayPostageCost: Double = 0.0,
     val ebayFastMode: Boolean = false,
     val targetProfit: Double = 5.0,
-    val desktopSite: Boolean = true,
+    /** Desktop CeX pages trip Cloudflare more often on phones, so the phone site is the default. */
+    val desktopSite: Boolean = false,
     /** Check GitHub for a new version when the app opens. */
     val autoUpdate: Boolean = true,
 ) {

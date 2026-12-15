@@ -286,13 +286,39 @@
     return null;
   }
 
+  /**
+   * Is this a bot check? Cloudflare's newer pages don't always say "Just a moment", so look for its
+   * markers too (challenge form, Turnstile widget, the challenge script's settings object).
+   */
+  const CHECK_WORDS = /just a moment|attention required|verify(ing)? (that )?you('|’)?re (a )?human|verify you are human|checking your browser|performing security verification|pardon our interruption/i;
+  function isBotCheck() {
+    const head = `${document.title || ''} ${txt(document.body).slice(0, 800)}`;
+    if (CHECK_WORDS.test(head)) return true;
+    if (window._cf_chl_opt) return true;
+    if (location.pathname.includes('/splashui/') || location.pathname.includes('/cdn-cgi/challenge-platform/')) return true;
+    return Boolean(document.querySelector(
+      '#challenge-form, #challenge-running, #challenge-stage, #challenge-success-text, [name="cf-turnstile-response"], '
+      + 'iframe[src*="challenges.cloudflare.com"], script[src*="/cdn-cgi/challenge-platform/"]',
+    ));
+  }
+
+  /**
+   * For the browser window the person sees: is the bot check still showing? Returns
+   * { status: 'challenge' | 'clear' | 'loading', href }. The apps close the window and retry once it's clear.
+   */
+  function pageCheck() {
+    if (!/^https?:$/.test(location.protocol)) return { status: 'loading', href: location.href };
+    if (isBotCheck()) return { status: 'challenge', href: location.href };
+    if (document.readyState !== 'complete') return { status: 'loading', href: location.href };
+    return { status: 'clear', href: location.href };
+  }
+
   function readCex(q, final) {
     const early = pageState();
     if (early) return early;
     const searchUrl = location.href;
     const bodyText = txt(document.body);
-    const head = `${document.title || ''} ${bodyText.slice(0, 400)}`;
-    if (/just a moment|attention required|verify you are human|checking your browser/i.test(head)) {
+    if (isBotCheck()) {
       return { status: 'challenge', href: location.href };
     }
 
@@ -347,8 +373,7 @@
     const allLinks = document.querySelectorAll('a[href*="/itm/"]');
     const debug = { title: document.title || '', url: location.href, links: allLinks.length, mode: '', body: bodyText.slice(0, 300) };
 
-    if (/pardon our interruption|checking your browser|verify (that )?you('|’)?re (a )?human/i.test(head)
-        || location.pathname.includes('/splashui/')) {
+    if (isBotCheck()) {
       return { status: 'challenge', href: location.href };
     }
     // eBay only shows sold listings to signed-in users; otherwise it bounces to signin.ebay.co.uk.
@@ -455,6 +480,7 @@
     VERSION: 1,
     plan,
     read,
+    pageCheck,
     platformId,
     canonicalConsole,
     tokens,

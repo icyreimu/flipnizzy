@@ -206,9 +206,33 @@ class WebScraper(private val app: Context, private val log: (level: String, text
         web.loadUrl(url)
     }
 
+    /**
+     * Sites waiting on a bot check, with the page to solve it on. While CeX (or eBay) is showing one,
+     * the other games fail straight away with the same Solve button instead of each opening the site
+     * and waiting. Cleared when the check passes in the browser or the browser is closed.
+     */
+    private val waitingOn = java.util.concurrent.ConcurrentHashMap<Kind, String>()
+
+    fun clearChecks() = waitingOn.clear()
+
+    private fun checkMessage(kind: Kind) = if (kind == Kind.CEX) {
+        "CeX is checking you're not a bot — it usually clears by itself in the browser that opened."
+    } else {
+        "eBay is showing a bot check — complete it in the browser that opened."
+    }
+
+    /** Is the bot check still showing in this (visible) WebView? "challenge", "clear" or "loading". */
+    suspend fun pageCheck(web: WebView): String = withContext(Dispatchers.Main) {
+        callIn(web, "pageCheck()")?.optString("status", "loading") ?: "loading"
+    }
+
     /** Runs `window.FlipScraper.<expr>` in the page (injecting the script first if needed) and returns its JSON. */
     private suspend fun Tab.call(expr: String): JSONObject? {
         if (dead) throw IOException("The scraper page crashed — press Retry.")
+        return callIn(web, expr)
+    }
+
+    private suspend fun callIn(web: WebView, expr: String): JSONObject? {
         val js = "(function(){try{if(!window.FlipScraper){$scraperJs\n}return JSON.stringify(window.FlipScraper.$expr);}" +
             "catch(e){return JSON.stringify({status:'error',error:String(e&&e.message||e)});}})()"
         val raw = suspendCancellableCoroutine { cont ->
@@ -241,7 +265,8 @@ class WebScraper(private val app: Context, private val log: (level: String, text
     private suspend fun Tab.visit(kind: Kind, url: String, q: JSONObject, s: JSONObject): JSONObject {
         val site = if (kind == Kind.CEX) "CeX" else "eBay"
         val id = if (kind == Kind.CEX) "cex" else "ebay"
-        val (readyMs, humanMs) = if (kind == Kind.CEX) 9_000L to 15_000L else 8_000L to 12_000L
+        // A real check rarely clears in a hidden page, so don't wait long before showing it to the person.
+        val (readyMs, humanMs) = if (kind == Kind.CEX) 9_000L to 6_000L else 8_000L to 6_000L
         navigate(url)
         val loadDeadline = now() + 25_000
         var readyDeadline = 0L
@@ -265,12 +290,8 @@ class WebScraper(private val app: Context, private val log: (level: String, text
                     // Cloudflare and eBay's check usually clear themselves within a few seconds.
                     if (humanDeadline == 0L) humanDeadline = now() + humanMs
                     if (now() > humanDeadline) {
-                        val msg = if (kind == Kind.CEX) {
-                            "CeX is showing a Cloudflare check — tap Solve, tick the box, then Retry."
-                        } else {
-                            "eBay is showing a bot check — tap Solve, complete it, then Retry."
-                        }
-                        throw ChallengeException(id, here, "challenge", msg)
+                        waitingOn[kind] = here
+                        throw ChallengeException(id, here, "challenge", checkMessage(kind))
                     }
                     delay(500)
                     continue
@@ -300,7 +321,12 @@ class WebScraper(private val app: Context, private val log: (level: String, text
     // ───────────────────────── lookups ─────────────────────────
 
     /** Searches CeX with the console first, then the title alone. Null when nothing matched. */
+    private fun failFastIfWaiting(kind: Kind) {
+        waitingOn[kind]?.let { url -> throw ChallengeException(if (kind == Kind.CEX) "cex" else "ebay", url, "challenge", checkMessage(kind)) }
+    }
+
     suspend fun lookupCex(item: GameItem): CexResult? = withTab(Kind.CEX) { tab ->
+        failFastIfWaiting(Kind.CEX)
         val q = query(item)
         for (url in tab.plan(Kind.CEX, q, JSONObject())) {
             val r = tab.visit(Kind.CEX, url, q, JSONObject())
@@ -321,6 +347,7 @@ class WebScraper(private val app: Context, private val log: (level: String, text
 
     /** Recent sold eBay listings that match, after the shared filters. */
     suspend fun lookupEbay(item: GameItem, s: Settings): EbayResult = withTab(Kind.EBAY) { tab ->
+        failFastIfWaiting(Kind.EBAY)
         val q = query(item)
         val es = ebaySettings(s)
         val url = tab.plan(Kind.EBAY, q, es).first()

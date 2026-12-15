@@ -432,6 +432,18 @@ function research(it, parts = null) {
   api.research({ id: it.id, title: it.title, console: it.console, condition: it.condition, parts: which });
 }
 
+/** The browser closed (check passed, or you signed in / solved it): retry what was waiting on it. */
+function retryWaitingOnBrowser({ cleared } = {}) {
+  let n = 0;
+  for (const it of state.items.values()) {
+    const parts = ['cex', 'ebay'].filter((p) => it[p].status === 'error' && it[p].humanUrl);
+    if (!parts.length) continue;
+    research(it, parts);
+    n++;
+  }
+  if (n) toast(`${cleared ? 'Check passed' : 'Browser closed'} — retrying ${n} game${n === 1 ? '' : 's'}`);
+}
+
 function retryFailed() {
   let n = 0;
   for (const it of state.items.values()) {
@@ -1263,6 +1275,7 @@ function listen() {
     if (listingPrice && state.settings.autoFillPrice && state.cost == null) setCost(listingPrice, true);
   });
   api.onScanDone(notifyScanDone);
+  api.onBrowserClosed(retryWaitingOnBrowser);
   api.onItemsAdd(({ items }) => {
     ensureSession();
     for (const it of items) addItem(it);

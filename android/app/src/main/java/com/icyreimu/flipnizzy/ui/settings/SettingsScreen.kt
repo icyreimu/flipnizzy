@@ -211,7 +211,7 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit) {
             item {
                 ToggleRow(
                     "Request desktop CeX pages",
-                    "Loads the same CeX pages the desktop app reads. Turn off if CeX keeps blocking you. (eBay always uses the phone site.)",
+                    "Loads the same CeX pages the desktop app reads. On phones this triggers more bot checks, so it's off by default. (eBay always uses the phone site.)",
                     s.desktopSite,
                 ) { v -> set { it.copy(desktopSite = v) } }
             }

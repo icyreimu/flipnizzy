@@ -89,6 +89,12 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
+    if window.label() == "browser" {
+        if let WindowEvent::Destroyed = event {
+            scraper::browser_closed(window.app_handle());
+        }
+        return;
+    }
     if window.label() != "main" {
         return;
     }

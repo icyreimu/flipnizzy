@@ -358,7 +358,7 @@ async fn part(app: &AppHandle, kind: Kind, item: &Item, scan: Option<Arc<Scan>>,
             if let LookupError::Human { url, reason, .. } = &e {
                 payload["humanUrl"] = json!(url);
                 payload["humanReason"] = json!(reason);
-                on_human_check(app, kind, url);
+                on_human_check(app, kind, url, reason);
             }
             emit(app, "item:update", payload);
         }
@@ -369,9 +369,13 @@ async fn part(app: &AppHandle, kind: Kind, item: &Item, scan: Option<Arc<Scan>>,
     }
 }
 
-/// Opens the browser window once a minute at most, so you can sign in or tick the box.
-fn on_human_check(app: &AppHandle, kind: Kind, url: &str) {
+/// Opens the browser so a bot check can finish (it usually passes by itself once it's on screen, and
+/// the window then closes) or so you can sign in. Only one at a time, and at most once a minute.
+fn on_human_check(app: &AppHandle, kind: Kind, url: &str, reason: &str) {
     let st = state::state(app);
+    if app.get_webview_window("browser").is_some() {
+        return;
+    }
     {
         let mut last = st.last_challenge.lock().unwrap();
         if last.map(|t| t.elapsed() < Duration::from_secs(60)).unwrap_or(false) {
@@ -379,11 +383,22 @@ fn on_human_check(app: &AppHandle, kind: Kind, url: &str) {
         }
         *last = Some(Instant::now());
     }
-    log(app, "warn", format!("{} wants you — opening the browser so you can sign in or solve it, then press Retry.", kind.site()));
+    let watch = reason == "challenge";
+    log(
+        app,
+        "warn",
+        if watch {
+            format!("{} is checking you're not a bot — opening it so the check can finish.", kind.site())
+        } else {
+            format!("{} needs you — opening the browser. Close it when you're done and lookups retry.", kind.site())
+        },
+    );
     let (app, url) = (app.clone(), url.to_string());
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = crate::scraper::open_browser(&app, &url) {
-            log(&app, "error", format!("Couldn't open the browser: {e}"));
+        match crate::scraper::open_browser(&app, &url) {
+            Ok(()) if watch => crate::scraper::watch_browser(&app),
+            Ok(()) => {}
+            Err(e) => log(&app, "error", format!("Couldn't open the browser: {e}")),
         }
     });
 }

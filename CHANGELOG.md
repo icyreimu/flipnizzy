@@ -17,7 +17,11 @@ Both apps share one version number. Each `## x.y.z` section below becomes that v
 - The camera is the home screen: point, shoot, and the bundle prices itself. Share a screenshot to Flipnizzy, or pick one from the gallery.
 - Bundle actions now sit in a bottom bar that slides away while you scroll, and the camera controls line up properly.
 - Updates itself: Settings → Updates.
+- Wallpaper colours (Material You) are on by default, and CeX uses its phone site, which trips fewer bot checks.
 
 **Both**
 - CeX and eBay are read by the same shared script, so a fix for one app fixes both.
-- Handles eBay's sign-in page, its "Something went wrong" block and bot checks with a clear message and a button to sort it.
+- When CeX or eBay runs a "checking you're not a bot" page, Flipnizzy opens it so it can finish (it usually passes by itself), then closes it and retries the waiting games. No more lookups sitting there.
+- Closing the browser after signing in to eBay retries the lookups that were waiting on it.
+- If Gemini is busy, scans retry by themselves before showing an error, and desktop has a **Retry scan** button.
+- Handles eBay's sign-in page and its "Something went wrong" block with a clear message and a button to sort it.

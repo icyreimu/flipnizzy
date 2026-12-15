@@ -39,8 +39,9 @@ impl Kind {
     /// How long a page may keep "loading" once it has appeared, and how long a bot check may take to clear itself.
     fn waits(self) -> (Duration, Duration) {
         match self {
-            Kind::Cex => (Duration::from_secs(9), Duration::from_secs(15)),
-            Kind::Ebay => (Duration::from_secs(8), Duration::from_secs(12)),
+            // A real check rarely clears in a hidden window, so show it to the person quickly.
+            Kind::Cex => (Duration::from_secs(9), Duration::from_secs(6)),
+            Kind::Ebay => (Duration::from_secs(8), Duration::from_secs(6)),
         }
     }
 }
@@ -79,6 +80,16 @@ pub struct Scraper {
     epoch: AtomicU32,
     show: AtomicBool,
     script: String,
+    /// Sites showing a bot check, with the page to solve it on. While one is waiting, other lookups for
+    /// that site fail straight away instead of each opening it and waiting. Cleared when the browser closes.
+    waiting: Mutex<HashMap<Kind, String>>,
+}
+
+fn check_message(kind: Kind) -> String {
+    match kind {
+        Kind::Cex => "CeX is checking you're not a bot — it usually clears by itself in the window that opened.".into(),
+        Kind::Ebay => "eBay is showing a bot check — complete it in the window that opened.".into(),
+    }
 }
 
 /// Marks a tab free again when a lookup ends, however it ends.
@@ -133,7 +144,14 @@ impl Scraper {
     pub fn new(show: bool) -> Self {
         let platforms: Value = serde_json::from_str(crate::platforms::PLATFORMS_JSON).unwrap_or(Value::Null);
         let script = format!("window.FZ_PLATFORMS={};\n{}", platforms["platforms"], SCRAPER_JS);
-        Self { tabs: Mutex::new(HashMap::new()), seq: AtomicU32::new(1), epoch: AtomicU32::new(0), show: AtomicBool::new(show), script }
+        Self {
+            tabs: Mutex::new(HashMap::new()),
+            seq: AtomicU32::new(1),
+            epoch: AtomicU32::new(0),
+            show: AtomicBool::new(show),
+            script,
+            waiting: Mutex::new(HashMap::new()),
+        }
     }
 
     /// The exact wrapper Android uses too: defines FlipScraper once per page, then calls it.
@@ -189,6 +207,9 @@ impl Scraper {
 
     /// Looks a game up. CeX → { result: match | null, via }, eBay → { result: { url, sales, skipped, multi }, debug? }.
     pub async fn lookup(&self, app: &AppHandle, kind: Kind, q: &Value, s: &Value) -> Result<Value, LookupError> {
+        if let Some(url) = self.waiting.lock().unwrap().get(&kind).cloned() {
+            return Err(LookupError::Human { url, reason: "challenge", message: check_message(kind) });
+        }
         let tab = self.acquire(app, kind).map_err(LookupError::Failed)?;
         let plan = eval(&tab.win, self.call(&format!("plan('{}',{},{})", kind.id(), q, s)), Duration::from_secs(8))
             .await
@@ -244,11 +265,8 @@ impl Scraper {
                     // Cloudflare and eBay's check usually clear themselves within a few seconds in a real browser.
                     let deadline = *human_deadline.get_or_insert(now + human_wait);
                     if now > deadline {
-                        let message = match kind {
-                            Kind::Cex => "CeX is showing a Cloudflare check — tick the box in the window that opened, then press Retry.",
-                            Kind::Ebay => "eBay is showing a bot check — complete it in the window that opened, then press Retry.",
-                        };
-                        return Err(LookupError::Human { url: here, reason: "challenge", message: message.into() });
+                        self.waiting.lock().unwrap().insert(kind, here.clone());
+                        return Err(LookupError::Human { url: here, reason: "challenge", message: check_message(kind) });
                     }
                     tokio::time::sleep(Duration::from_millis(500)).await;
                     continue;
@@ -322,6 +340,51 @@ pub fn is_scraper_window(label: &str) -> bool {
 
 /// A normal, visible browser window for signing in to eBay or solving a bot check. It shares cookies with
 /// the lookup windows, so once you're through here, lookups work again.
+/// Set by the watcher just before it closes the browser because the check passed.
+static CHECK_PASSED: AtomicBool = AtomicBool::new(false);
+
+/// Watches the browser while a bot check shows: these usually pass by themselves once they're on
+/// screen. When the page is clear twice in a row, the window closes and the lookups retry.
+pub fn watch_browser(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let js = crate::state::state(&app).scraper.call("pageCheck()");
+        let mut clear = 0;
+        for _ in 0..600 {
+            let Some(win) = app.get_webview_window("browser") else { return };
+            let status = eval(&win, js.clone(), Duration::from_secs(3)).await;
+            let status = status.as_ref().and_then(|v| v["status"].as_str()).unwrap_or("loading");
+            clear = if status == "clear" { clear + 1 } else { 0 };
+            if clear >= 2 {
+                CHECK_PASSED.store(true, Ordering::SeqCst);
+                let _ = win.close();
+                return;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    });
+}
+
+/// The browser window closed: the check passed, or the person signed in / solved it and closed it.
+/// Lookups that were waiting on it retry by themselves (the window does that on "browser:closed").
+pub fn browser_closed(app: &AppHandle) {
+    let st = crate::state::state(app);
+    st.scraper.waiting.lock().unwrap().clear();
+    *st.last_challenge.lock().unwrap() = None;
+    let cleared = CHECK_PASSED.swap(false, Ordering::SeqCst);
+    crate::state::log(
+        app,
+        "info",
+        if cleared {
+            "Check passed — retrying the lookups that were waiting."
+        } else {
+            "Browser closed — retrying the lookups that were waiting."
+        },
+    );
+    crate::state::emit(app, "browser:closed", json!({ "cleared": cleared }));
+}
+
 pub fn open_browser(app: &AppHandle, url: &str) -> Result<(), String> {
     let target: url::Url = url.parse().map_err(|_| format!("Bad address: {url}"))?;
     if let Some(w) = app.get_webview_window("browser") {
@@ -332,7 +395,7 @@ pub fn open_browser(app: &AppHandle, url: &str) -> Result<(), String> {
         return Ok(());
     }
     let mut b = WebviewWindowBuilder::new(app, "browser", WebviewUrl::External(target))
-        .title("Flipnizzy browser — sign in or solve the check, then close this window and press Retry")
+        .title("Flipnizzy browser — sign in or solve the check, then close this window; lookups retry by themselves")
         .inner_size(1100.0, 820.0)
         .center();
     #[cfg(windows)]

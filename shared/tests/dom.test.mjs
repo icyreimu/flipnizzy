@@ -30,6 +30,7 @@ const ROUTES = {
   'https://uk.webuy.com/sell/search?stext=Splatoon%203': ['cex-cards-only.html'],
   'https://uk.webuy.com/sell/search?stext=Nothing': ['cex-empty.html'],
   'https://uk.webuy.com/sell/search?stext=Blocked': ['cex-challenge.html'],
+  'https://uk.webuy.com/sell/search?stext=Quiet': ['cex-challenge-quiet.html'],
   'https://www.ebay.co.uk/sch/desktop': ['ebay-desktop.html'],
   'https://www.ebay.co.uk/sch/mobile': ['ebay-mobile.html'],
   'https://signin.ebay.co.uk/ws/eBayISAPI.dll?SignIn': ['ebay-signin.html'],
@@ -97,6 +98,17 @@ test('page readers on mock CeX and eBay pages', { skip: !chromium && 'Playwright
     assert.equal(none.result, null);
     const cf = await lookup(page, 'https://uk.webuy.com/sell/search?stext=Blocked', 'cex', MK8);
     assert.equal(cf.status, 'challenge');
+    // Newer Cloudflare pages without the usual wording are spotted by their markers.
+    const quiet = await lookup(page, 'https://uk.webuy.com/sell/search?stext=Quiet', 'cex', MK8);
+    assert.equal(quiet.status, 'challenge');
+  });
+
+  await t.test('pageCheck: tells the visible browser when the check has cleared', async () => {
+    await page.goto('https://uk.webuy.com/sell/search?stext=Quiet');
+    assert.equal(JSON.parse(await page.evaluate(call('pageCheck()'))).status, 'challenge');
+    await page.goto('https://uk.webuy.com/sell/search?stext=Splatoon%203');
+    await page.waitForLoadState('load');
+    assert.equal(JSON.parse(await page.evaluate(call('pageCheck()'))).status, 'clear');
   });
 
   await t.test('eBay: desktop layout, filters and the "fewer words" divider', async () => {

@@ -2,6 +2,8 @@
 
 package com.icyreimu.flipnizzy.ui.browser
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.CookieManager
@@ -47,7 +49,7 @@ import com.icyreimu.flipnizzy.ui.MainViewModel
  * hidden scraper, so once you're through here, lookups work again (desktop: "Show browser").
  */
 @Composable
-fun BrowserScreen(vm: MainViewModel, startUrl: String, onClose: () -> Unit) {
+fun BrowserScreen(vm: MainViewModel, startUrl: String, watch: Boolean, onClose: (cleared: Boolean) -> Unit) {
     val context = LocalContext.current
     var title by remember { mutableStateOf(Uri.parse(startUrl).host.orEmpty()) }
     var progress by remember { mutableIntStateOf(0) }
@@ -87,8 +89,30 @@ fun BrowserScreen(vm: MainViewModel, startUrl: String, onClose: () -> Unit) {
         }
     }
 
+    // Watching a bot check: it usually passes by itself once it's on screen. When the page is clear
+    // twice in a row, close and let the lookups retry.
+    var stillChecking by remember { mutableStateOf(false) }
+    if (watch) {
+        LaunchedEffect(web) {
+            delay(1_500)
+            var clear = 0
+            var seconds = 0
+            while (true) {
+                val state = vm.scraper.pageCheck(web)
+                clear = if (state == "clear") clear + 1 else 0
+                if (clear >= 2) {
+                    onClose(true)
+                    break
+                }
+                seconds++
+                if (seconds == 20) stillChecking = true
+                delay(1_000)
+            }
+        }
+    }
+
     BackHandler {
-        if (web.canGoBack()) web.goBack() else onClose()
+        if (web.canGoBack()) web.goBack() else onClose(false)
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -99,13 +123,17 @@ fun BrowserScreen(vm: MainViewModel, startUrl: String, onClose: () -> Unit) {
                         Column {
                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "Done here? Close, then Retry",
+                                when {
+                                    !watch -> "Done here? Close it and lookups retry by themselves"
+                                    stillChecking -> "Still checking — tick the box if you see one"
+                                    else -> "Checking you're not a bot… this usually takes a few seconds"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
-                    navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close") } },
+                    navigationIcon = { IconButton(onClick = { onClose(false) }) { Icon(Icons.Rounded.Close, "Close") } },
                     actions = { IconButton(onClick = { web.reload() }) { Icon(Icons.Rounded.Refresh, "Reload") } },
                 )
             },

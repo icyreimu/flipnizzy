@@ -53,5 +53,6 @@
     onItemUpdate: listen('item:update'),
     onOpenSettings: listen('open-settings'),
     onUpdate: listen('update'),
+    onBrowserClosed: listen('browser:closed'),
   };
 }());

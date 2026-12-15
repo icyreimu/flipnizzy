@@ -53,6 +53,7 @@ fun AppRoot(vm: MainViewModel) {
         val stack = remember { mutableStateListOf(Screen.CAMERA) }
         var settingsSection by rememberSaveable { mutableStateOf("") }
         var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
+        var browserWatch by rememberSaveable { mutableStateOf(false) }
         val snackbar = remember { SnackbarHostState() }
 
         fun go(screen: Screen) {
@@ -69,7 +70,10 @@ fun AppRoot(vm: MainViewModel) {
                         settingsSection = e.section
                         go(Screen.SETTINGS)
                     }
-                    is UiEvent.OpenBrowser -> browserUrl = e.url
+                    is UiEvent.OpenBrowser -> {
+                        browserWatch = e.watch
+                        browserUrl = e.url
+                    }
                     is UiEvent.Toast -> snackbar.showSnackbar(e.text)
                 }
             }
@@ -119,7 +123,15 @@ fun AppRoot(vm: MainViewModel) {
                 }
             }
             browserUrl?.let { url ->
-                BrowserScreen(vm = vm, startUrl = url, onClose = { browserUrl = null })
+                BrowserScreen(
+                    vm = vm,
+                    startUrl = url,
+                    watch = browserWatch,
+                    onClose = { cleared ->
+                        browserUrl = null
+                        vm.onBrowserClosed(cleared)
+                    },
+                )
             }
             SnackbarHost(
                 snackbar,

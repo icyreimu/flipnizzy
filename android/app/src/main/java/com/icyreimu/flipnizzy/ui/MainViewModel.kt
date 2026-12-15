@@ -69,7 +69,8 @@ sealed interface UiEvent {
     data object ShowBundle : UiEvent
     data class OpenSettings(val section: String) : UiEvent
     data class Toast(val text: String) : UiEvent
-    data class OpenBrowser(val url: String) : UiEvent
+    /** [watch]: a bot check that should clear by itself; the browser closes and lookups retry when it does. */
+    data class OpenBrowser(val url: String, val watch: Boolean = false) : UiEvent
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -113,6 +114,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var scanSeq = 0
     private val scanJobs: MutableSet<Job> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private var lastChallengeToast = 0L
+    private var browserOpen = false
 
     private var cexSem = Semaphore(settings.value.concurrency)
     private var ebaySem = Semaphore(settings.value.concurrency)
@@ -346,10 +348,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun failure(site: String, label: String, e: Exception): Part.Failed {
         log("error", "$site lookup failed for $label: ${short(e)}")
         if (e is ChallengeException) {
-            val now = System.currentTimeMillis()
-            if (now - lastChallengeToast > 60_000) {
-                lastChallengeToast = now
-                _events.trySend(UiEvent.Toast(short(e)))
+            if (e.reason == "challenge") {
+                // Show the check: it usually passes by itself in a visible browser, which then closes
+                // and the lookups retry. Only once at a time.
+                if (!browserOpen) {
+                    browserOpen = true
+                    log("warn", "$site is checking you're not a bot — opening it so the check can finish.")
+                    _events.trySend(UiEvent.OpenBrowser(e.url, watch = true))
+                }
+            } else {
+                val now = System.currentTimeMillis()
+                if (now - lastChallengeToast > 60_000) {
+                    lastChallengeToast = now
+                    _events.trySend(UiEvent.Toast(short(e)))
+                }
             }
             return Part.Failed(short(e), e.url, e.reason)
         }
@@ -466,8 +478,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _events.trySend(UiEvent.Toast("Price cache cleared"))
     }
 
-    fun openBrowser(url: String) {
-        _events.trySend(UiEvent.OpenBrowser(url))
+    fun openBrowser(url: String, watch: Boolean = false) {
+        browserOpen = true
+        _events.trySend(UiEvent.OpenBrowser(url, watch))
+    }
+
+    /**
+     * The browser closed — the check passed, or you signed in / solved it and closed it. Lookups that
+     * were waiting on the browser retry by themselves.
+     */
+    fun onBrowserClosed(cleared: Boolean) {
+        browserOpen = false
+        c.scraper.clearChecks()
+        val waiting = _items.value.filter { (it.cex as? Part.Failed)?.challengeUrl != null || (it.ebay as? Part.Failed)?.challengeUrl != null }
+        if (waiting.isEmpty()) return
+        log("info", (if (cleared) "Check passed" else "Browser closed") + " — retrying ${plural(waiting.size, "lookup")}.")
+        for (item in waiting) {
+            val parts = buildSet {
+                if ((item.cex as? Part.Failed)?.challengeUrl != null) add(PartKind.CEX)
+                if ((item.ebay as? Part.Failed)?.challengeUrl != null) add(PartKind.EBAY)
+            }
+            viewModelScope.launch { priceItem(item, force = true, parts = parts) }
+        }
     }
 
     // ───────────────────────── history ─────────────────────────
