@@ -79,7 +79,7 @@ node scripts/bump-version.mjs patch      # or minor, major, or an exact 3.1.0
    git commit -m "Release 3.0.1"
    git push
    ```
-3. Tag it and push the tag:
+3. Start the release. Either open **Actions → Release → Run workflow** on GitHub (it tags the version for you), or tag it and push the tag:
    ```powershell
    git tag v3.0.1
    git push origin v3.0.1

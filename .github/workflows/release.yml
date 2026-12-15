@@ -5,9 +5,13 @@ name: Release
 #   latest.json                              what installed desktop apps check for updates
 #   Flipnizzy-x.y.z.apk                      the Android app, also used by its in-app updater
 # The release stays a draft until every part has uploaded, so apps never see a half-finished one.
+# Start it either way:
+#   - push a tag like v3.0.1, or
+#   - Actions → Release → Run workflow: it tags the current main with the version in VERSION.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -22,13 +26,28 @@ jobs:
     outputs:
       release_id: ${{ steps.draft.outputs.id }}
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
+      - name: Work out the tag
+        id: tag
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then tag="$GITHUB_REF_NAME"; else tag="v$(cat VERSION | tr -d '[:space:]')"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
       - name: Tag matches VERSION
-        run: node scripts/check-version.mjs --tag "$GITHUB_REF_NAME"
+        run: node scripts/check-version.mjs --tag "$TAG"
+      - name: Create the tag (Run workflow button)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG already exists. Bump the version first (node scripts/bump-version.mjs patch)."; exit 1
+          fi
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
       - name: Signing is set up
         env:
           TAURI_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -52,8 +71,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           node scripts/release-notes.mjs "$VERSION" > notes.md
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Flipnizzy $VERSION" --notes-file notes.md
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n1)
+          gh release create "$TAG" --draft --verify-tag --title "Flipnizzy $VERSION" --notes-file notes.md
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)
           [ -n "$id" ] || { echo "::error::Couldn't find the draft release"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
@@ -63,6 +82,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
@@ -81,7 +102,7 @@ jobs:
         with:
           projectPath: desktop
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          tagName: ${{ github.ref_name }}
+          tagName: ${{ needs.prepare.outputs.tag }}
           updaterJsonPreferNsis: true
           # Signed updater files (.sig + latest.json) only for releases; local builds skip them.
           args: --config src-tauri/tauri.release.conf.json
@@ -90,8 +111,12 @@ jobs:
     name: Android
     needs: prepare
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -119,7 +144,7 @@ jobs:
         run: |
           apk="Flipnizzy-$VERSION.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
-          gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          gh release upload "$TAG" "$apk" --clobber
       - name: Remove the signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
@@ -128,8 +153,10 @@ jobs:
     name: Publish
     needs: [prepare, desktop, android]
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
