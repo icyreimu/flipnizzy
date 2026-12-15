@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 const CONDITIONS: &[&str] = &["BOXED", "LOOSE_CARTRIDGE", "LOOSE_DISC"];
 
