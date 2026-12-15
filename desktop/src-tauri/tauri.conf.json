@@ -62,7 +62,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_YOUR_UPDATER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcwOEMyODFBNDAzRUNERTMKUldUanpUNUFHaWlNY01FQTVTREdIVDJGS05CMkUzSGFOczg4WC9Rc2EzUDFibXpyL2s4ekxRS1EK",
       "endpoints": [
         "https://github.com/icyreimu/flipnizzy/releases/latest/download/latest.json"
       ],
