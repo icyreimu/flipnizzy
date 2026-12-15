@@ -26,7 +26,6 @@ import com.icyreimu.flipnizzy.data.HistoryEntry
 import com.icyreimu.flipnizzy.net.GeminiClient
 import com.icyreimu.flipnizzy.scrape.ChallengeException
 import com.icyreimu.flipnizzy.update.Updater
-import com.icyreimu.flipnizzy.scrape.Ebay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
