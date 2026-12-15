@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Desktop (Tauri)
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/ui/shared/
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.iml
+
+# Signing keys: never commit these
+*.jks
+*.keystore
+*.key
+*.key.pub
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini

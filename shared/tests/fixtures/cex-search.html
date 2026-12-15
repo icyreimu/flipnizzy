@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Sell - CeX UK</title></head><body><div id="r">Loading…</div>
+<script>
+// Like the real site: product data arrives as JSON (fetch + XHR), then cards are rendered.
+fetch('/api/search.json').then(r => r.json()).then(d => {
+  document.getElementById('r').innerHTML = d.response.data.boxes.map(b =>
+    '<div class="card"><a href="/product-detail?id=' + b.boxId + '">' + b.boxName + '</a><div>' + b.categoryFriendlyName +
+    '</div><div>WeBuy for cash £' + b.cashPriceCalculated + '</div><div>voucher £' + b.exchangePriceCalculated + '</div></div>').join('');
+});
+var x = new XMLHttpRequest(); x.open('GET', '/api/related.json'); x.send();
+</script></body></html>

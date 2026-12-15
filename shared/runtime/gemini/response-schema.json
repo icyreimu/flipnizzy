@@ -1,0 +1,59 @@
+{
+  "type": "OBJECT",
+  "properties": {
+    "notes": {
+      "type": "STRING"
+    },
+    "listingPrice": {
+      "type": "NUMBER",
+      "nullable": true
+    },
+    "games": {
+      "type": "ARRAY",
+      "items": {
+        "type": "OBJECT",
+        "properties": {
+          "title": {
+            "type": "STRING"
+          },
+          "console": {
+            "type": "STRING"
+          },
+          "condition": {
+            "type": "STRING",
+            "enum": [
+              "BOXED",
+              "LOOSE_CARTRIDGE",
+              "LOOSE_DISC"
+            ]
+          },
+          "confidence": {
+            "type": "NUMBER"
+          }
+        },
+        "required": [
+          "title",
+          "console",
+          "condition",
+          "confidence"
+        ],
+        "propertyOrdering": [
+          "title",
+          "console",
+          "condition",
+          "confidence"
+        ]
+      }
+    }
+  },
+  "required": [
+    "notes",
+    "listingPrice",
+    "games"
+  ],
+  "propertyOrdering": [
+    "notes",
+    "listingPrice",
+    "games"
+  ]
+}

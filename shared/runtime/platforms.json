@@ -1,0 +1,167 @@
+{
+  "_comment": "Consoles Flipnizzy knows. Order matters: more specific first. Patterns are case-insensitive and must work as JavaScript, Kotlin and Rust regexes.",
+  "platforms": [
+    {
+      "id": "switch2",
+      "pattern": "switch\\s*2",
+      "name": "Nintendo Switch 2",
+      "short": "NS2"
+    },
+    {
+      "id": "switch",
+      "pattern": "switch",
+      "name": "Nintendo Switch",
+      "short": "NSW"
+    },
+    {
+      "id": "ps5",
+      "pattern": "playstation\\s*5|\\bps5\\b",
+      "name": "PlayStation 5",
+      "short": "PS5"
+    },
+    {
+      "id": "ps4",
+      "pattern": "playstation\\s*4|\\bps4\\b",
+      "name": "PlayStation 4",
+      "short": "PS4"
+    },
+    {
+      "id": "ps3",
+      "pattern": "playstation\\s*3|\\bps3\\b",
+      "name": "PlayStation 3",
+      "short": "PS3"
+    },
+    {
+      "id": "ps2",
+      "pattern": "playstation\\s*2|\\bps2\\b",
+      "name": "PlayStation 2",
+      "short": "PS2"
+    },
+    {
+      "id": "vita",
+      "pattern": "vita",
+      "name": "PS Vita",
+      "short": "VITA"
+    },
+    {
+      "id": "psp",
+      "pattern": "\\bpsp\\b|playstation\\s*portable",
+      "name": "PSP",
+      "short": "PSP"
+    },
+    {
+      "id": "ps1",
+      "pattern": "playstation|\\bps1\\b|\\bpsx\\b|ps\\s?one",
+      "name": "PlayStation",
+      "short": "PS1"
+    },
+    {
+      "id": "xseries",
+      "pattern": "xbox\\s*series",
+      "name": "Xbox Series X",
+      "short": "XSX"
+    },
+    {
+      "id": "xone",
+      "pattern": "xbox\\s*one",
+      "name": "Xbox One",
+      "short": "XB1"
+    },
+    {
+      "id": "x360",
+      "pattern": "xbox\\s*360",
+      "name": "Xbox 360",
+      "short": "360"
+    },
+    {
+      "id": "xbox",
+      "pattern": "xbox",
+      "name": "Xbox",
+      "short": "XBOX"
+    },
+    {
+      "id": "wiiu",
+      "pattern": "wii\\s*u\\b",
+      "name": "Wii U",
+      "short": "WIIU"
+    },
+    {
+      "id": "wii",
+      "pattern": "\\bwii\\b",
+      "name": "Wii",
+      "short": "WII"
+    },
+    {
+      "id": "3ds",
+      "pattern": "[23]ds",
+      "name": "Nintendo 3DS",
+      "short": "3DS"
+    },
+    {
+      "id": "ds",
+      "pattern": "\\bds\\b|\\bdsi\\b",
+      "name": "Nintendo DS",
+      "short": "DS"
+    },
+    {
+      "id": "gamecube",
+      "pattern": "gamecube|\\bngc\\b",
+      "name": "GameCube",
+      "short": "GC"
+    },
+    {
+      "id": "gba",
+      "pattern": "game\\s*boy\\s*advance|\\bgba\\b",
+      "name": "Game Boy Advance",
+      "short": "GBA"
+    },
+    {
+      "id": "gbc",
+      "pattern": "game\\s*boy\\s*colou?r|\\bgbc\\b",
+      "name": "Game Boy Color",
+      "short": "GBC"
+    },
+    {
+      "id": "gb",
+      "pattern": "game\\s*boy",
+      "name": "Game Boy",
+      "short": "GB"
+    },
+    {
+      "id": "n64",
+      "pattern": "nintendo\\s*64|\\bn64\\b",
+      "name": "Nintendo 64",
+      "short": "N64"
+    },
+    {
+      "id": "snes",
+      "pattern": "\\bsnes\\b|super\\s*nintendo",
+      "name": "SNES",
+      "short": "SNES"
+    },
+    {
+      "id": "nes",
+      "pattern": "\\bnes\\b",
+      "name": "NES",
+      "short": "NES"
+    },
+    {
+      "id": "megadrive",
+      "pattern": "mega\\s*drive|genesis",
+      "name": "Sega Mega Drive",
+      "short": "MD"
+    },
+    {
+      "id": "dreamcast",
+      "pattern": "dreamcast",
+      "name": "Dreamcast",
+      "short": "DC"
+    },
+    {
+      "id": "pc",
+      "pattern": "\\bpc\\b|windows",
+      "name": "PC",
+      "short": "PC"
+    }
+  ]
+}

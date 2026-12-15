@@ -1,0 +1,52 @@
+[package]
+name = "flipnizzy"
+version = "3.0.0"
+description = "Snap a game bundle, get CeX trade-in and eBay sold prices instantly."
+authors = ["@icyreimu"]
+license = "MIT"
+repository = "https://github.com/icyreimu/flipnizzy"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[lib]
+# The library holds the whole app; main.rs just calls run(). This is Tauri's standard layout.
+name = "flipnizzy_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# eval_with_callback (reading CeX/eBay pages) needs Tauri 2.11 or newer.
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+
+arboard = "3"
+base64 = "0.22"
+futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_DataExchange"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

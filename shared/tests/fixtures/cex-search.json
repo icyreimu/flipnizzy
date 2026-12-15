@@ -1,0 +1,5 @@
+{"response":{"data":{"boxes":[
+ {"boxId":"045496420277","boxName":"Mario  Kart 8 Deluxe","categoryFriendlyName":"Switch Games","cashPriceCalculated":18,"exchangePriceCalculated":24,"sellPrice":35,"imageUrls":{"large":"/img/mk8.jpg"}},
+ {"boxId":"SMK8UNB","boxName":"Mario Kart 8 Deluxe (Unboxed)","categoryFriendlyName":"Switch Games","cashPriceCalculated":12,"exchangePriceCalculated":16,"sellPrice":25},
+ {"boxId":"ctrl","boxName":"Nintendo Switch Pro Controller","categoryFriendlyName":"Switch Accessories","cashPriceCalculated":20,"exchangePriceCalculated":28}
+]}}}

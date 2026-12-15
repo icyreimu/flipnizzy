@@ -1,0 +1,74 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Flipnizzy",
+  "version": "3.0.0",
+  "identifier": "com.icyreimu.flipnizzy",
+  "build": {
+    "frontendDist": "../ui",
+    "beforeDevCommand": {
+      "script": "npm run sync",
+      "wait": true
+    },
+    "beforeBuildCommand": "npm run sync"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Flipnizzy",
+        "width": 1180,
+        "height": 780,
+        "minWidth": 860,
+        "minHeight": 540,
+        "center": true,
+        "visible": false,
+        "decorations": false,
+        "dragDropEnabled": false,
+        "backgroundColor": "#0b0d12",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "createUpdaterArtifacts": false,
+    "publisher": "icyreimu",
+    "copyright": "© icyreimu. MIT licence.",
+    "category": "Utility",
+    "shortDescription": "CeX and eBay prices for second-hand games",
+    "longDescription": "Snap or screenshot a pile of games or a listing. Flipnizzy reads every title with Gemini and shows CeX trade-in and recent eBay sold prices.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_YOUR_UPDATER_PUBLIC_KEY",
+      "endpoints": [
+        "https://github.com/icyreimu/flipnizzy/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

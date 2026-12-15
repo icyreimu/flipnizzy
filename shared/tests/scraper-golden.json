@@ -1,0 +1,418 @@
+{
+ "_comment": "Answers recorded from the original Flipnizzy 2.2 desktop code. shared/tests/scraper.test.mjs checks flip-scraper.js still gives them.",
+ "input": {
+  "rows": [
+   {
+    "text": "Mario Kart 8 Deluxe Nintendo Switch\nSold 3 Dec 2026\n£32.00\n+£2.99 postage\nBest offer accepted",
+    "link": "https://www.ebay.co.uk/itm/1",
+    "title": "Mario Kart 8 Deluxe Nintendo Switch"
+   },
+   {
+    "text": "Choose your game Switch bundle\n£1.99 to £24.99\nFree postage\nSold 12 Nov",
+    "link": "https://www.ebay.co.uk/itm/2",
+    "title": "Choose your game Switch - pick & mix"
+   },
+   {
+    "text": "FIFA 23 PS4 disc only\nSold 1 Dec 2026\n£3.50\n+ £1.55 delivery",
+    "link": "https://www.ebay.co.uk/itm/3",
+    "title": "FIFA 23 PS4 disc only"
+   },
+   {
+    "text": "Zelda Tears of the Kingdom EMPTY CASE\n£4.20",
+    "link": "",
+    "title": "Zelda Tears of the Kingdom empty case"
+   },
+   {
+    "text": "Job lot x5 PS2 games\n£20.00",
+    "link": "x",
+    "title": "Job lot x5 PS2 games"
+   },
+   {
+    "text": "+£2.00 postage only",
+    "link": "y",
+    "title": "weird"
+   },
+   {
+    "text": "Pokemon Violet from £5 per game\n£5.00",
+    "link": "z",
+    "title": "Pokemon Violet from £5 per game"
+   },
+   {
+    "text": "Zelda Breath of the Wild Switch\nSold 1 Nov 2026\n£28.50\n+£3.20 p&p",
+    "link": "https://www.ebay.co.uk/itm/9",
+    "title": "Zelda Breath of the Wild Switch"
+   },
+   {
+    "text": "Pick n mix switch games\n£9.99",
+    "link": "a",
+    "title": "Pick n mix switch games"
+   },
+   {
+    "text": "Mario Kart 8 Deluxe cartridge only\n£19.99\nEnded 2 Dec",
+    "link": "b",
+    "title": "Mario Kart 8 Deluxe cartridge only"
+   }
+  ],
+  "items": [
+   {
+    "title": "Mario Kart 8 Deluxe",
+    "console": "Nintendo Switch",
+    "condition": "BOXED"
+   },
+   {
+    "title": "Mario Kart 8 Deluxe",
+    "console": "Nintendo Switch",
+    "condition": "LOOSE_CARTRIDGE"
+   },
+   {
+    "title": "Pick n mix bundle",
+    "console": "",
+    "condition": "BOXED"
+   }
+  ],
+  "settings": [
+   {
+    "ebayExcludeMulti": true,
+    "ebayExcludeBundles": true,
+    "ebayUkOnly": true,
+    "ebayUsedOnly": false,
+    "ebayCategoryOnly": true,
+    "ebayCount": 5,
+    "ebayIncludePostage": true,
+    "ebayStat": "median",
+    "ebayFeePct": 12.8,
+    "ebayPostageCost": 1.5
+   },
+   {
+    "ebayExcludeMulti": false,
+    "ebayExcludeBundles": false,
+    "ebayUkOnly": false,
+    "ebayUsedOnly": true,
+    "ebayCategoryOnly": false,
+    "ebayCount": 5,
+    "ebayIncludePostage": true,
+    "ebayStat": "median",
+    "ebayFeePct": 12.8,
+    "ebayPostageCost": 1.5
+   }
+  ],
+  "cards": [
+   {
+    "text": "Mario Kart 8 Deluxe\nSwitch Games\n★★★★\nWeSell for £35.00\nWeBuy for cash £18.00\nWeBuy for voucher £24.00",
+    "href": "https://uk.webuy.com/product-detail?id=045496420277",
+    "image": "/img/a.jpg"
+   },
+   {
+    "text": "Mario Kart 8 Deluxe (Unboxed)\nSwitch Games\nWeBuy for cash £12.00\nWeBuy for voucher £16.00",
+    "href": "https://uk.webuy.com/product-detail?id=SMK8UNB",
+    "image": ""
+   },
+   {
+    "text": "Nintendo Switch Pro Controller\nSwitch Accessories\ncash £20.00\nvoucher £28.00",
+    "href": "https://uk.webuy.com/product-detail?id=ctrl",
+    "image": ""
+   },
+   {
+    "text": "Mario Kart 8\nWii U Games\ncash £3.00\nvoucher £5.00",
+    "href": "https://uk.webuy.com/product-detail?id=wiiu",
+    "image": "//x/y.png"
+   }
+  ],
+  "queries": [
+   {
+    "title": "Mario Kart 8 Deluxe",
+    "console": "Nintendo Switch",
+    "condition": "BOXED"
+   },
+   {
+    "title": "Mario Kart 8 Deluxe",
+    "console": "Nintendo Switch",
+    "condition": "LOOSE_CARTRIDGE"
+   },
+   {
+    "title": "Mario Kart 8",
+    "console": "Wii U",
+    "condition": "BOXED"
+   },
+   {
+    "title": "Mario Kart 8",
+    "console": "",
+    "condition": "BOXED"
+   }
+  ],
+  "sim": [
+   [
+    "The Legend of Zelda: Tears of the Kingdom",
+    "Legend of Zelda Tears Of The Kingdom"
+   ],
+   [
+    "Final Fantasy VII Remake",
+    "Final Fantasy 7 Remake Intergrade"
+   ],
+   [
+    "Pokémon Scarlet",
+    "Pokemon Scarlet"
+   ],
+   [
+    "FIFA 23",
+    "FIFA 22"
+   ]
+  ]
+ },
+ "expected": {
+  "sales": [
+   {
+    "price": 32,
+    "postage": 2.99,
+    "range": false,
+    "date": "3 Dec 2026",
+    "link": "https://www.ebay.co.uk/itm/1",
+    "title": "Mario Kart 8 Deluxe Nintendo Switch",
+    "bestOffer": true
+   },
+   {
+    "price": 1.99,
+    "postage": 0,
+    "range": true,
+    "date": "12 Nov",
+    "link": "https://www.ebay.co.uk/itm/2",
+    "title": "Choose your game Switch - pick & mix",
+    "bestOffer": false
+   },
+   {
+    "price": 3.5,
+    "postage": 1.55,
+    "range": false,
+    "date": "1 Dec 2026",
+    "link": "https://www.ebay.co.uk/itm/3",
+    "title": "FIFA 23 PS4 disc only",
+    "bestOffer": false
+   },
+   {
+    "price": 4.2,
+    "postage": null,
+    "range": false,
+    "date": "",
+    "link": "",
+    "title": "Zelda Tears of the Kingdom empty case",
+    "bestOffer": false
+   },
+   {
+    "price": 20,
+    "postage": null,
+    "range": false,
+    "date": "",
+    "link": "x",
+    "title": "Job lot x5 PS2 games",
+    "bestOffer": false
+   },
+   null,
+   {
+    "price": 5,
+    "postage": null,
+    "range": false,
+    "date": "",
+    "link": "z",
+    "title": "Pokemon Violet from £5 per game",
+    "bestOffer": false
+   },
+   {
+    "price": 28.5,
+    "postage": 3.2,
+    "range": false,
+    "date": "1 Nov 2026",
+    "link": "https://www.ebay.co.uk/itm/9",
+    "title": "Zelda Breath of the Wild Switch",
+    "bestOffer": false
+   },
+   {
+    "price": 9.99,
+    "postage": null,
+    "range": false,
+    "date": "",
+    "link": "a",
+    "title": "Pick n mix switch games",
+    "bestOffer": false
+   },
+   {
+    "price": 19.99,
+    "postage": null,
+    "range": false,
+    "date": "2 Dec",
+    "link": "b",
+    "title": "Mario Kart 8 Deluxe cartridge only",
+    "bestOffer": false
+   }
+  ],
+  "reject": [
+   [
+    "",
+    "multi",
+    "loose",
+    "parts",
+    "bundle",
+    null,
+    "multi",
+    "",
+    "multi",
+    "loose"
+   ],
+   [
+    "",
+    "",
+    "loose",
+    "parts",
+    "",
+    null,
+    "",
+    "",
+    "",
+    "loose"
+   ],
+   [
+    "",
+    "multi",
+    "",
+    "parts",
+    "bundle",
+    null,
+    "multi",
+    "",
+    "multi",
+    ""
+   ],
+   [
+    "",
+    "",
+    "",
+    "parts",
+    "",
+    null,
+    "",
+    "",
+    "",
+    ""
+   ],
+   [
+    "",
+    "multi",
+    "loose",
+    "parts",
+    "",
+    null,
+    "",
+    "",
+    "",
+    "loose"
+   ],
+   [
+    "",
+    "",
+    "loose",
+    "parts",
+    "",
+    null,
+    "",
+    "",
+    "",
+    "loose"
+   ]
+  ],
+  "urls": [
+   "https://www.ebay.co.uk/sch/i.html?_nkw=Mario+Kart+8+Deluxe+Nintendo+Switch+-bundle+-joblot+-choose&LH_Sold=1&LH_Complete=1&_sop=13&_ipg=60&LH_PrefLoc=1&_sacat=139973",
+   "https://www.ebay.co.uk/sch/i.html?_nkw=Mario+Kart+8+Deluxe+Nintendo+Switch&LH_Sold=1&LH_Complete=1&_sop=13&_ipg=60&LH_ItemCondition=3000",
+   "https://www.ebay.co.uk/sch/i.html?_nkw=Mario+Kart+8+Deluxe+Nintendo+Switch+cartridge+only+-bundle+-joblot+-choose&LH_Sold=1&LH_Complete=1&_sop=13&_ipg=60&LH_PrefLoc=1&_sacat=139973",
+   "https://www.ebay.co.uk/sch/i.html?_nkw=Mario+Kart+8+Deluxe+Nintendo+Switch+cartridge+only&LH_Sold=1&LH_Complete=1&_sop=13&_ipg=60&LH_ItemCondition=3000",
+   "https://www.ebay.co.uk/sch/i.html?_nkw=Pick+n+mix+bundle+-choose&LH_Sold=1&LH_Complete=1&_sop=13&_ipg=60&LH_PrefLoc=1&_sacat=139973",
+   "https://www.ebay.co.uk/sch/i.html?_nkw=Pick+n+mix+bundle&LH_Sold=1&LH_Complete=1&_sop=13&_ipg=60&LH_ItemCondition=3000"
+  ],
+  "cards": [
+   {
+    "id": "045496420277",
+    "name": "Mario Kart 8 Deluxe",
+    "category": "Switch Games",
+    "cash": 18,
+    "voucher": 24,
+    "sell": 0,
+    "image": "https://uk.webuy.com/img/a.jpg"
+   },
+   {
+    "id": "SMK8UNB",
+    "name": "Mario Kart 8 Deluxe (Unboxed)",
+    "category": "Switch Games",
+    "cash": 12,
+    "voucher": 16,
+    "sell": 0,
+    "image": ""
+   },
+   {
+    "id": "ctrl",
+    "name": "Nintendo Switch Pro Controller",
+    "category": "Switch Accessories",
+    "cash": 20,
+    "voucher": 28,
+    "sell": 0,
+    "image": ""
+   },
+   {
+    "id": "wiiu",
+    "name": "Mario Kart 8",
+    "category": "Wii U Games",
+    "cash": 3,
+    "voucher": 5,
+    "sell": 0,
+    "image": "https://x/y.png"
+   }
+  ],
+  "best": [
+   "Mario Kart 8 Deluxe",
+   "Mario Kart 8 Deluxe (Unboxed)",
+   "Mario Kart 8",
+   "Mario Kart 8"
+  ],
+  "sim": [
+   1,
+   0.94,
+   1,
+   0.5
+  ],
+  "consoles": [
+   [
+    "ps4",
+    "PlayStation 4"
+   ],
+   [
+    "Sony PlayStation 4",
+    "PlayStation 4"
+   ],
+   [
+    "switch 2",
+    "Nintendo Switch 2"
+   ],
+   [
+    "Nintendo Switch",
+    "Nintendo Switch"
+   ],
+   [
+    "xbox series x",
+    "Xbox Series X"
+   ],
+   [
+    "Game Boy Colour",
+    "Game Boy Color"
+   ],
+   [
+    "3DS XL",
+    "Nintendo 3DS"
+   ],
+   [
+    "Mega Drive",
+    "Sega Mega Drive"
+   ],
+   [
+    "Atari Jaguar",
+    "Atari Jaguar"
+   ]
+  ]
+ }
+}

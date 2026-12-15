@@ -1,0 +1,17 @@
+{
+  "name": "flipnizzy-desktop",
+  "private": true,
+  "version": "3.0.0",
+  "description": "Flipnizzy desktop app (Tauri). The UI is plain HTML/CSS/JS in ui/; the app is Rust in src-tauri/.",
+  "type": "module",
+  "scripts": {
+    "sync": "node ../scripts/sync-shared.mjs",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri",
+    "icons": "tauri icon ../assets/brand/icon.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

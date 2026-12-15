@@ -1,0 +1,15 @@
+{
+  "name": "flipnizzy",
+  "private": true,
+  "description": "Repo tools for Flipnizzy. The apps live in desktop/ and android/.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"shared/tests/*.test.mjs\"",
+    "version:check": "node scripts/check-version.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
+    "golden": "node shared/tests/make-pricing-golden.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}

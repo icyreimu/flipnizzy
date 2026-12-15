@@ -1,0 +1,465 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package com.icyreimu.flipnizzy.ui.settings
+
+import android.os.Build
+import android.webkit.CookieManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.icyreimu.flipnizzy.core.Settings
+import com.icyreimu.flipnizzy.ui.MainViewModel
+import com.icyreimu.flipnizzy.update.Updater
+import com.icyreimu.flipnizzy.ui.common.SectionLabel
+import java.util.Locale
+
+@Composable
+fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val apiKey by vm.apiKey.collectAsStateWithLifecycle()
+    val models by vm.models.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
+    val uri = LocalUriHandler.current
+    val context = LocalContext.current
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    fun set(f: (Settings) -> Settings) = vm.updateSettings(f)
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            MediumFlexibleTopAppBar(
+                title = { Text("Settings") },
+                subtitle = { Text("Flipnizzy for Android") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { padding ->
+        LazyColumn(contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 48.dp)) {
+            // ── AI ──
+            item { SectionLabel("AI") }
+            item {
+                ApiKeyCard(
+                    apiKey = apiKey,
+                    highlight = apiKey.isBlank() || section == "ai",
+                    onSave = vm::setApiKey,
+                    onGetKey = { runCatching { uri.openUri("https://aistudio.google.com/apikey") } },
+                )
+            }
+            item {
+                ModelField(
+                    model = s.model,
+                    loading = models.loading,
+                    error = models.error,
+                    options = models.list,
+                    onModel = { m -> set { it.copy(model = m) } },
+                    onLoad = vm::loadModels,
+                )
+            }
+
+            // ── Scanning ──
+            item { SectionLabel("Scanning") }
+            item {
+                ChoiceRow(
+                    title = "New photo",
+                    subtitle = "Replace starts a fresh bundle; Add puts the games into the current one. You can switch on the camera screen too.",
+                    options = listOf("replace" to "Replace", "append" to "Add"),
+                    selected = s.newScanMode,
+                    onSelect = { v -> set { it.copy(newScanMode = v) } },
+                )
+            }
+            item { ToggleRow("Fill in the bundle price", "Reads the asking price from a listing when it's visible.", s.autoFillPrice) { v -> set { it.copy(autoFillPrice = v) } } }
+            item { ToggleRow("Keep scan history", "Saves priced bundles so you can reopen them later.", s.saveHistory) { v -> set { it.copy(saveHistory = v) } } }
+            item { ToggleRow("Haptics", "A little buzz when you take a photo.", s.haptics) { v -> set { it.copy(haptics = v) } } }
+
+            // ── Appearance ──
+            item { SectionLabel("Appearance") }
+            item {
+                ChoiceRow(
+                    title = "Theme",
+                    subtitle = null,
+                    options = listOf("system" to "System", "dark" to "Dark", "light" to "Light"),
+                    selected = s.theme,
+                    onSelect = { v -> set { it.copy(theme = v) } },
+                )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                item { ToggleRow("Wallpaper colours", "Use Material You colours instead of Flipnizzy violet.", s.dynamicColor) { v -> set { it.copy(dynamicColor = v) } } }
+            }
+
+            // ── eBay ──
+            item { SectionLabel("eBay sold listings") }
+            item { NumberRow("Sales to use", "Most recent sold listings shown and averaged (1–10).", s.ebayCount.toDouble(), decimals = false) { v -> set { it.copy(ebayCount = v.toInt()) } } }
+            item {
+                ChoiceRow(
+                    title = "Price figure",
+                    subtitle = "Median ignores one-off weird sales; average doesn't.",
+                    options = listOf("median" to "Median", "mean" to "Average"),
+                    selected = s.ebayStat,
+                    onSelect = { v -> set { it.copy(ebayStat = v) } },
+                )
+            }
+            item { ToggleRow("UK sellers only", null, s.ebayUkOnly) { v -> set { it.copy(ebayUkOnly = v) } } }
+            item { ToggleRow("Used condition only", null, s.ebayUsedOnly) { v -> set { it.copy(ebayUsedOnly = v) } } }
+            item { ToggleRow("Video Games category only", "Filters out guides, empty cases and accessories.", s.ebayCategoryOnly) { v -> set { it.copy(ebayCategoryOnly = v) } } }
+            item { ToggleRow("Ignore bundles & job lots", null, s.ebayExcludeBundles) { v -> set { it.copy(ebayExcludeBundles = v) } } }
+            item {
+                ToggleRow(
+                    "Ignore \"choose your game\" listings",
+                    "Skips multi-game listings where the buyer picks a title, and price ranges like £2 to £25.",
+                    s.ebayExcludeMulti,
+                ) { v -> set { it.copy(ebayExcludeMulti = v) } }
+            }
+            item { ToggleRow("Add buyer postage to sold prices", null, s.ebayIncludePostage) { v -> set { it.copy(ebayIncludePostage = v) } } }
+            item {
+                ToggleRow(
+                    "eBay fast mode",
+                    "Skips images on eBay pages so they load quicker. Turn it off if eBay starts showing bot checks.",
+                    s.ebayFastMode,
+                ) { v -> set { it.copy(ebayFastMode = v) } }
+            }
+
+            // ── Profit ──
+            item { SectionLabel("Profit") }
+            item { NumberRow("Target profit (£)", "A bundle is a \"Good flip\" when the best route beats this. Also sets the max offer.", s.targetProfit) { v -> set { it.copy(targetProfit = v) } } }
+            item { NumberRow("Your selling fees (%)", "Taken off eBay prices for the net figure and profit.", s.ebayFeePct) { v -> set { it.copy(ebayFeePct = v) } } }
+            item { NumberRow("Your postage per game (£)", "Also taken off the net eBay figure.", s.ebayPostageCost) { v -> set { it.copy(ebayPostageCost = v) } } }
+
+            // ── Browser ──
+            item { SectionLabel("Lookups") }
+            item {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text(
+                        "CeX and eBay are read with a hidden built-in browser. Log in to eBay once so it doesn't block lookups; if a site asks for a human check, tap Solve on that game.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.openBrowser("https://signin.ebay.co.uk/") }) { Text("Log in to eBay") }
+                        FilledTonalButton(onClick = { vm.openBrowser("https://uk.webuy.com/") }) { Text("Open CeX") }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { vm.clearCache() }) { Text("Clear price cache") }
+                        OutlinedButton(onClick = {
+                            CookieManager.getInstance().removeAllCookies(null)
+                            CookieManager.getInstance().flush()
+                        }) { Text("Sign out everywhere") }
+                    }
+                }
+            }
+            item {
+                ToggleRow(
+                    "Request desktop CeX pages",
+                    "Loads the same CeX pages the desktop app reads. Turn off if CeX keeps blocking you. (eBay always uses the phone site.)",
+                    s.desktopSite,
+                ) { v -> set { it.copy(desktopSite = v) } }
+            }
+            item { NumberRow("Games looked up at once", "Higher is faster but more likely to trigger bot checks (1–4).", s.concurrency.toDouble(), decimals = false) { v -> set { it.copy(concurrency = v.toInt()) } } }
+            item { NumberRow("Reuse prices for (minutes)", "Rescanning the same game within this time is instant. 0 = off.", s.cacheMinutes.toDouble(), decimals = false) { v -> set { it.copy(cacheMinutes = v.toInt()) } } }
+
+            // ── Updates ──
+            item { SectionLabel("Updates") }
+            item { UpdateCard(update, onCheck = vm::checkForUpdate, onInstall = vm::installUpdate, onOpenReleases = { runCatching { uri.openUri(Updater.RELEASES_URL) } }) }
+            if (update.supported) {
+                item { ToggleRow("Check for updates automatically", "Looks for a new version on GitHub when the app opens.", s.autoUpdate) { v -> set { it.copy(autoUpdate = v) } } }
+            }
+
+            // ── About ──
+            item { SectionLabel("About") }
+            item {
+                val version = remember {
+                    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+                }
+                ListItem(
+                    headlineContent = { Text("Flipnizzy $version") },
+                    supportingContent = { Text("Made by @icyreimu") },
+                    trailingContent = {
+                        TextButton(onClick = { runCatching { uri.openUri("https://github.com/icyreimu/flipnizzy") } }) { Text("GitHub") }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApiKeyCard(apiKey: String, highlight: Boolean, onSave: (String) -> Unit, onGetKey: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var reveal by remember { mutableStateOf(false) }
+    Card(
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlight) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            if (apiKey.isBlank()) {
+                Text("Welcome to Flipnizzy!", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Paste a free Gemini API key to get started.", style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = onGetKey, contentPadding = PaddingValues(0.dp)) { Text("Get a key from Google AI Studio →") }
+            } else {
+                Text("Gemini API key", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Saved (…${apiKey.takeLast(4)}) and encrypted on this phone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text(if (apiKey.isBlank()) "API key" else "Replace key") },
+                singleLine = true,
+                visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { reveal = !reveal }) {
+                        Icon(if (reveal) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Show or hide")
+                    }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    onSave(text)
+                    text = ""
+                },
+                enabled = text.isNotBlank(),
+            ) { Text("Save key") }
+        }
+    }
+}
+
+@Composable
+private fun ModelField(
+    model: String,
+    loading: Boolean,
+    error: String?,
+    options: List<Pair<String, String>>,
+    onModel: (String) -> Unit,
+    onLoad: () -> Unit,
+) {
+    var text by remember { mutableStateOf(model) }
+    LaunchedEffect(model) { if (text.trim() != model) text = model }
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    if (it.isNotBlank()) onModel(it.trim())
+                },
+                label = { Text("Model") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            if (loading) LoadingIndicator() else FilledTonalButton(onClick = onLoad) { Text("Load list") }
+        }
+        Text(
+            error ?: "${Settings.DEFAULT_MODEL} is fast and cheap.",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (options.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                items(options) { (id, _) ->
+                    SuggestionChip(onClick = {
+                        text = id
+                        onModel(id)
+                    }, label = { Text(id) })
+                }
+            }
+        }
+    }
+}
+
+/** Current version, what's new, and one button that does the next step (check → install). */
+@Composable
+private fun UpdateCard(u: Updater.State, onCheck: () -> Unit, onInstall: () -> Unit, onOpenReleases: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            val headline = when {
+                !u.supported -> "Updates are off in this build"
+                u.status == "checking" -> "Checking GitHub…"
+                u.status == "available" -> "Flipnizzy ${u.latest} is available"
+                u.status == "downloading" -> "Downloading ${u.latest}… ${u.progress}%"
+                u.status == "ready" -> "Flipnizzy ${u.latest} is ready to install"
+                u.status == "none" -> "You're up to date"
+                u.status == "error" -> "Couldn't check for updates"
+                else -> "Flipnizzy ${u.current}"
+            }
+            Text(headline, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            val detail = when {
+                !u.supported -> "Debug builds don't update themselves. Install the APK from the GitHub releases page instead."
+                u.status == "error" -> u.error
+                u.status == "none" -> "Version ${u.current} is the latest."
+                else -> "You have version ${u.current}."
+            }
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (u.status == "downloading") {
+                Spacer(Modifier.height(12.dp))
+                LinearWavyProgressIndicator(progress = { u.progress / 100f }, modifier = Modifier.fillMaxWidth())
+            }
+            if (u.notes.isNotBlank() && (u.status == "available" || u.status == "ready" || u.status == "downloading")) {
+                Spacer(Modifier.height(12.dp))
+                Text("What's new", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    u.notes.lineSequence().map { it.trim().removePrefix("#").trim() }.filter { it.isNotEmpty() }.take(8).joinToString("\n"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    !u.supported -> FilledTonalButton(onClick = onOpenReleases) { Text("Open releases") }
+                    u.status == "available" || u.status == "ready" -> Button(onClick = onInstall) { Text(if (u.status == "ready") "Install" else "Download & install") }
+                    else -> FilledTonalButton(onClick = onCheck, enabled = !u.busy) { Text("Check now") }
+                }
+                if (u.supported) TextButton(onClick = onOpenReleases) { Text("All releases") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = if (subtitle != null) {
+            { Text(subtitle) }
+        } else {
+            null
+        },
+        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
+
+@Composable
+private fun ChoiceRow(title: String, subtitle: String?, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, (value, label) ->
+                SegmentedButton(
+                    selected = selected == value,
+                    onClick = { onSelect(value) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                ) { Text(label) }
+            }
+        }
+    }
+    HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+}
+
+@Composable
+private fun NumberRow(title: String, subtitle: String?, value: Double, decimals: Boolean = true, onCommit: (Double) -> Unit) {
+    fun fmt(v: Double) = if (decimals) String.format(Locale.UK, "%.2f", v).trimEnd('0').trimEnd('.') else v.toInt().toString()
+    var text by remember { mutableStateOf(fmt(value)) }
+    LaunchedEffect(value) { if (text.toDoubleOrNull() != value) text = fmt(value) }
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = if (subtitle != null) {
+            { Text(subtitle) }
+        } else {
+            null
+        },
+        trailingContent = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    it.replace(",", ".").toDoubleOrNull()?.let(onCommit)
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = if (decimals) KeyboardType.Decimal else KeyboardType.Number),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.width(96.dp),
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
