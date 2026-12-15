@@ -25,3 +25,5 @@ Both apps share one version number. Each `## x.y.z` section below becomes that v
 - Closing the browser after signing in to eBay retries the lookups that were waiting on it.
 - If Gemini is busy, scans retry by themselves before showing an error, and desktop has a **Retry scan** button.
 - Handles eBay's sign-in page and its "Something went wrong" block with a clear message and a button to sort it.
+- **Report a problem** from either app: say what happened, add a screenshot, and it opens a ready-filled report on GitHub with the games, activity log and version attached. On Android you can share it by email or chat instead.
+- Each app points to the other: a QR code in the desktop's Settings → About & help for the Android download, and a "Send link to my PC" card in the Android settings.
