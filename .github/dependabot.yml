@@ -1,24 +1,49 @@
+# One grouped pull request per part of the app each month, instead of one per library.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
   - package-ecosystem: cargo
     directory: /desktop/src-tauri
     schedule:
       interval: monthly
     groups:
-      tauri:
-        patterns: ["tauri*"]
+      desktop:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # New major versions change how the code calls these; upgrade them by hand.
+      - dependency-name: reqwest
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: keyring
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: gradle
     directory: /android
     schedule:
       interval: monthly
     groups:
-      androidx:
-        patterns: ["androidx.*"]
+      android:
+        patterns: ["*"]
+
   - package-ecosystem: npm
     directory: /desktop
     schedule:
       interval: monthly
+    groups:
+      desktop-tools:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      repo-tools:
+        patterns: ["*"]
