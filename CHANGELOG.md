@@ -2,6 +2,11 @@
 
 Both apps share one version number. Each `## x.y.z` section below becomes that version's GitHub release text.
 
+## 3.0.1
+
+- The first update delivered by the apps themselves: if you're reading this inside Flipnizzy, updating works.
+- README tidy-ups.
+
 ## 3.0.0
 
 **One app, two homes.** Flipnizzy now runs on Windows and Android from one codebase, and both update themselves from GitHub releases.

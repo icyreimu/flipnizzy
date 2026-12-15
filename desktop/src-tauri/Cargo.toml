@@ -1,6 +1,6 @@
 [package]
 name = "flipnizzy"
-version = "3.0.0"
+version = "3.0.1"
 description = "Snap a game bundle, get CeX trade-in and eBay sold prices instantly."
 authors = ["@icyreimu"]
 license = "MIT"
