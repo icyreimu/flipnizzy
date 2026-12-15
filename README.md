@@ -15,7 +15,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/desktop.png" width="820" alt="Flipnizzy on Windows pricing a bundle of three Switch games">
+  <img src="docs/img/desktop.png" height="420" alt="Flipnizzy on Windows: a three-game Switch bundle priced, Good flip">
+  &nbsp;
+  <img src="docs/img/android.png" height="420" alt="Flipnizzy on Android: a bundle photographed with the camera and priced">
 </p>
 
 ⚠️ This shi vibecoded as hell bruh. This line is the only thing I've done manually.
