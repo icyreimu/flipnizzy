@@ -42,7 +42,7 @@ url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_System_DataExchange"] }
+windows-sys = { version = "0.101", features = ["Win32_System_DataExchange"] }
 
 [profile.release]
 codegen-units = 1
