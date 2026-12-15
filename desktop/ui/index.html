@@ -22,6 +22,7 @@
       <button class="tb" id="btn-history" data-icon="clock" title="Scan history (Ctrl+H)"></button>
       <button class="tb" id="btn-clear" data-icon="trash" title="Clear the list"></button>
       <button class="tb" id="btn-logs" data-icon="list" title="Activity log (Ctrl+L)"></button>
+      <button class="tb" id="btn-report" data-icon="flag" title="Report a problem"></button>
       <button class="tb" id="btn-settings" data-icon="sliders" title="Settings (Ctrl+,)"></button>
     </nav>
     <div class="wc" id="window-controls">
@@ -76,11 +77,12 @@
         <h2>Copy a screenshot to start flipping</h2>
         <p id="empty-shot"></p>
         <p class="faint" id="empty-hotkeys"></p>
+        <button type="button" class="chip-link" id="empty-android" data-icon="phone">Flipnizzy is on Android too: scan with your camera</button>
       </div>
     </main>
 
     <aside id="logs" class="logs">
-      <div class="logs-head"><span>Activity</span><button class="link" id="logs-clear">Clear</button></div>
+      <div class="logs-head"><span>Activity</span><div class="grow"></div><button class="link" id="logs-report">Report a problem</button><button class="link" id="logs-clear">Clear</button></div>
       <div id="log-list" class="log-list"></div>
     </aside>
   </div>
@@ -111,6 +113,7 @@
         <button type="button" data-tab="browser">Lookups</button>
         <button type="button" data-tab="hotkeys">Hotkeys</button>
         <button type="button" data-tab="updates">Updates</button>
+        <button type="button" data-tab="about">About &amp; help</button>
       </aside>
       <form class="modal-body" id="settings-form" autocomplete="off">
         <div class="panes">
@@ -200,6 +203,28 @@
             <p class="muted u-keep">Your settings, scan history, API key and eBay login are kept in your user folder and carry over to every update.</p>
             <button type="button" class="link" id="u-github" data-open="https://github.com/icyreimu/flipnizzy/releases">All releases on GitHub →</button>
           </section>
+          <section class="pane" data-pane="about">
+            <div class="get-android">
+              <div class="qr" id="android-qr" aria-label="QR code for the Android download"></div>
+              <div>
+                <h3>Get Flipnizzy on Android</h3>
+                <p class="muted">Point your phone's camera at the code to download it. Then just aim at a pile of games or a listing and tap the shutter. It updates itself, just like this app.</p>
+                <div class="row-actions">
+                  <button type="button" class="btn" data-open="https://github.com/icyreimu/flipnizzy/releases/latest">Open download page</button>
+                  <button type="button" class="link" id="android-copy">Copy link</button>
+                </div>
+              </div>
+            </div>
+            <div class="help-row">
+              <div><b>Something not right?</b><p class="muted">Send a report with what happened, a screenshot and the activity log. It opens on GitHub ready to submit.</p></div>
+              <button type="button" class="btn primary" id="about-report">Report a problem</button>
+            </div>
+            <div class="help-row">
+              <div><b>Got an idea?</b><p class="muted">Suggestions are welcome too. Pick "Idea" in the report form.</p></div>
+              <button type="button" class="btn" id="about-idea">Suggest something</button>
+            </div>
+            <p class="muted">Flipnizzy is free and open source (MIT). <button type="button" class="link" data-open="https://github.com/icyreimu/flipnizzy">Source on GitHub →</button></p>
+          </section>
         </div>
         <div class="modal-foot">
           <span class="muted" id="settings-version"></span>
@@ -242,6 +267,48 @@
     </div>
   </div>
 
+  <!-- Report a problem -->
+  <div id="report" class="modal">
+    <div class="modal-card report-card">
+      <div class="wn-head">
+        <div><h2>Report a problem</h2><div class="muted">Goes to the Flipnizzy issue tracker on GitHub.</div></div>
+        <div class="grow"></div>
+        <button type="button" class="ib" id="report-close" data-icon="x" title="Close"></button>
+      </div>
+      <div class="report-body">
+        <div class="seg report-types" id="report-type"></div>
+        <label class="rfield"><span>What happened?</span>
+          <textarea id="report-what" rows="4" placeholder="e.g. Mario Kart 8 shows £14 cash but CeX's site says £18"></textarea></label>
+        <label class="rfield"><span>How can we make it happen? <em>Optional</em></span>
+          <textarea id="report-steps" rows="2" placeholder="1. Copy this listing  2. …"></textarea></label>
+        <div class="rfield"><span>Screenshot <em>Optional</em></span>
+          <div class="rshot" id="report-shot" tabindex="0">
+            <img id="report-shot-img" alt="" hidden />
+            <div class="rshot-empty" id="report-shot-empty">Press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste one, or</div>
+            <div class="rshot-actions">
+              <button type="button" class="btn small" id="report-shot-last">Use the last scan</button>
+              <button type="button" class="btn small" id="report-shot-file">Choose a file…</button>
+              <button type="button" class="link" id="report-shot-remove" hidden>Remove</button>
+            </div>
+            <input type="file" id="report-shot-input" accept="image/*" hidden />
+          </div>
+        </div>
+        <div class="rchecks">
+          <label><input type="checkbox" id="report-games" checked> <span id="report-games-label">The games in this scan</span></label>
+          <label><input type="checkbox" id="report-log" checked> The recent activity log</label>
+          <label><input type="checkbox" id="report-device" checked> Windows and app version</label>
+        </div>
+        <p class="muted small">This opens a ready-filled report on GitHub (a free account is needed). Nothing is sent until you press <b>Create</b> there. No GitHub account? Use <b>Copy report</b> and send it to @icyreimu however suits you.</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="link" id="report-copy">Copy report</button>
+        <div class="grow"></div>
+        <button type="button" class="btn" id="report-cancel">Cancel</button>
+        <button type="button" class="btn primary" id="report-send">Open on GitHub</button>
+      </div>
+    </div>
+  </div>
+
   <div id="drop" class="drop">Drop an image to scan it</div>
   <div id="lightbox" class="lightbox"><img id="lightbox-img" alt="" /></div>
   <div id="toast" class="toast" role="status"></div>
@@ -249,6 +316,7 @@
   <datalist id="consoles"></datalist>
 
   <script src="shared/pricing.js"></script>
+  <script src="shared/report.js"></script>
   <script src="api.js"></script>
   <script src="app.js"></script>
 </body>

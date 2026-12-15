@@ -40,10 +40,11 @@ import com.icyreimu.flipnizzy.ui.browser.BrowserScreen
 import com.icyreimu.flipnizzy.ui.bundle.BundleScreen
 import com.icyreimu.flipnizzy.ui.camera.CameraScreen
 import com.icyreimu.flipnizzy.ui.history.HistoryScreen
+import com.icyreimu.flipnizzy.ui.report.ReportScreen
 import com.icyreimu.flipnizzy.ui.settings.SettingsScreen
 import com.icyreimu.flipnizzy.ui.theme.FlipnizzyTheme
 
-enum class Screen { CAMERA, BUNDLE, HISTORY, SETTINGS }
+enum class Screen { CAMERA, BUNDLE, HISTORY, SETTINGS, REPORT }
 
 @Composable
 fun AppRoot(vm: MainViewModel) {
@@ -54,12 +55,18 @@ fun AppRoot(vm: MainViewModel) {
         var settingsSection by rememberSaveable { mutableStateOf("") }
         var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
         var browserWatch by rememberSaveable { mutableStateOf(false) }
+        var reportType by rememberSaveable { mutableStateOf("bug") }
         val snackbar = remember { SnackbarHostState() }
 
         fun go(screen: Screen) {
             if (stack.lastOrNull() == screen) return
             stack.remove(screen)
             stack.add(screen)
+        }
+
+        fun openReport(type: String) {
+            reportType = type
+            go(Screen.REPORT)
         }
 
         LaunchedEffect(vm) {
@@ -112,13 +119,16 @@ fun AppRoot(vm: MainViewModel) {
                                 settingsSection = ""
                                 go(Screen.SETTINGS)
                             },
+                            onReport = { openReport("bug") },
                         )
                         Screen.HISTORY -> HistoryScreen(vm = vm, onBack = { stack.remove(Screen.HISTORY) })
                         Screen.SETTINGS -> SettingsScreen(
                             vm = vm,
                             section = settingsSection,
                             onBack = { stack.remove(Screen.SETTINGS) },
+                            onReport = ::openReport,
                         )
+                        Screen.REPORT -> ReportScreen(vm = vm, initialType = reportType, onBack = { stack.remove(Screen.REPORT) })
                     }
                 }
             }

@@ -2,4 +2,6 @@
 <!-- Where downloaded updates live, so Android's installer can read them. -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- Bug-report screenshots handed to the share sheet. -->
+    <cache-path name="reports" path="reports/" />
 </paths>

@@ -62,6 +62,24 @@ pub fn scan_now(app: &AppHandle) -> bool {
     }
 }
 
+/// When Flipnizzy itself last put an image on the clipboard (a bug-report screenshot), so the watcher
+/// doesn't scan it as if you'd copied a game listing.
+static OWN_IMAGE_AT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+fn own_image_recently() -> bool {
+    OWN_IMAGE_AT.lock().unwrap().map(|t| t.elapsed() < Duration::from_secs(3)).unwrap_or(false)
+}
+
+/// Puts an image on the clipboard without scanning it.
+pub fn write_image(img: &DynamicImage) -> Result<(), String> {
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    *OWN_IMAGE_AT.lock().unwrap() = Some(Instant::now());
+    arboard::Clipboard::new()
+        .and_then(|mut c| c.set_image(arboard::ImageData { width: w as usize, height: h as usize, bytes: rgba.into_raw().into() }))
+        .map_err(|e| e.to_string())
+}
+
 pub fn write_text(text: &str) -> Result<(), String> {
     arboard::Clipboard::new().and_then(|mut c| c.set_text(text.to_string())).map_err(|e| e.to_string())
 }
@@ -116,6 +134,9 @@ pub fn start_watcher(app: AppHandle) {
                     continue;
                 }
                 last_sig = Some(clip.sig);
+                if own_image_recently() {
+                    continue;
+                }
                 let (w, h) = (clip.image.width(), clip.image.height());
                 if !forced && (w.max(h) as f64) < s.min_image_size {
                     log(&app, "info", format!("Ignored a small clipboard image ({w}×{h})."));

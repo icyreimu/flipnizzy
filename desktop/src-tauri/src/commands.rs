@@ -226,6 +226,33 @@ pub async fn copy_text(text: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || crate::clipboard::write_text(&text)).await.map_err(|e| e.to_string())?
 }
 
+/// Copies a bug-report screenshot (a data: URL from the window) to the clipboard, for pasting into GitHub.
+#[tauri::command]
+pub async fn copy_image(data_url: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let b64 = data_url.split_once(',').map(|(_, d)| d).ok_or("Not an image")?;
+        let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).map_err(|e| e.to_string())?;
+        let img = crate::images::decode(&bytes).ok_or("Couldn't read that image")?;
+        crate::clipboard::write_image(&img)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A QR code (SVG) for a link, e.g. the Android download page.
+#[tauri::command]
+pub fn qr_svg(text: String) -> Result<String, String> {
+    use qrcode::render::svg;
+    let code = qrcode::QrCode::new(text.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(code
+        .render::<svg::Color>()
+        .min_dimensions(176, 176)
+        .quiet_zone(true)
+        .dark_color(svg::Color("#000000"))
+        .light_color(svg::Color("#ffffff"))
+        .build())
+}
+
 #[tauri::command]
 pub fn clear_cache(app: AppHandle, st: State<'_, AppState>) {
     st.cex_cache.clear();

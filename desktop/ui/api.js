@@ -23,6 +23,8 @@
     scanImage: (bytes) => invoke('scan_image', bytes), // raw bytes, no JSON
     cancelScan: () => invoke('cancel_scan'),
     rescan: () => invoke('rescan'),
+    copyImage: (dataUrl) => invoke('copy_image', { dataUrl }),
+    qrSvg: (text) => invoke('qr_svg', { text }),
     addItem: (item) => invoke('add_item', { item }),
     research: (item) => invoke('research', { item }), // item.parts: ['cex'] or ['ebay'] redoes only that half
     togglePause: () => invoke('toggle_pause'),

@@ -26,6 +26,7 @@ import com.icyreimu.flipnizzy.data.HistoryEntry
 import com.icyreimu.flipnizzy.net.GeminiClient
 import com.icyreimu.flipnizzy.scrape.ChallengeException
 import com.icyreimu.flipnizzy.update.Updater
+import com.icyreimu.flipnizzy.core.Report
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -169,6 +170,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ───────────────────────── status & log ─────────────────────────
 
     private fun log(level: String, text: String) = c.logs.add(level, text)
+
+    // ───────────────────────── bug reports ─────────────────────────
+
+    private fun gameLine(it: GameItem): String {
+        val s = settings.value
+        val cex = when (val p = it.cex) {
+            is Part.Ok -> p.data?.let { d -> "CeX ${Pricing.gbp(d.cash)} cash / ${Pricing.gbp(d.voucher)} voucher (${d.name})" } ?: "no CeX match"
+            is Part.Failed -> "CeX error: ${p.error}"
+            else -> "CeX pending"
+        }
+        val ebay = when (val p = it.ebay) {
+            is Part.Ok -> Pricing.ebayStats(it, s)?.takeIf { st -> st.value != null }?.let { st -> "eBay ${Pricing.gbp(st.value)} from ${st.sales.size} sold" } ?: "no eBay sales"
+            is Part.Failed -> "eBay error: ${p.error}"
+            else -> "eBay pending"
+        }
+        return "${it.title} · ${it.console.ifEmpty { "?" }} · ${it.condition.label} — $cex; $ebay"
+    }
+
+    /** Everything a bug report needs, ready for [Report.issueUrl] / [Report.text]. */
+    fun reportDraft(type: String, what: String, steps: String, games: Boolean, log: Boolean, device: Boolean, screenshot: Boolean): Report.Draft {
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.UK)
+        return Report.Draft(
+            type = type,
+            app = "Android",
+            version = com.icyreimu.flipnizzy.BuildConfig.VERSION_NAME,
+            device = if (device) {
+                "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
+            } else {
+                ""
+            },
+            what = what,
+            steps = steps,
+            games = if (games) _items.value.map(::gameLine) else emptyList(),
+            log = if (log) logs.value.map { "${time.format(java.util.Date(it.t))} [${it.level}] ${it.text}" } else emptyList(),
+            screenshot = screenshot,
+        )
+    }
 
     private fun setStatus(text: String, kind: StatusKind) {
         _status.value = Status(text, kind)

@@ -29,6 +29,8 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
   update: '<circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4M12 16V8"/>',
 };
 const icon = (name) =>
@@ -53,6 +55,8 @@ const state = {
   session: null,
   historyEntries: [],
   update: null,
+  logs: [], // "12:00:01 [info] text", for bug reports
+  lastScanImage: '', // data: URL of the last scanned image, for bug reports
 };
 
 // ───────────────────────── helpers ─────────────────────────
@@ -905,7 +909,10 @@ function addLog({ t, level, text }) {
   const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   const line = document.createElement('div');
   line.className = `log-line ${level}`;
-  line.innerHTML = `<time>${new Date(t).toLocaleTimeString([], { hour12: false })}</time>${esc(text)}`;
+  const time = new Date(t).toLocaleTimeString([], { hour12: false });
+  line.innerHTML = `<time>${time}</time>${esc(text)}`;
+  state.logs.push(`${time} [${level}] ${text}`);
+  if (state.logs.length > 400) state.logs.splice(0, state.logs.length - 400);
   list.append(line);
   while (list.childElementCount > 400) list.firstElementChild.remove();
   if (nearBottom) list.scrollTop = list.scrollHeight;
@@ -921,7 +928,159 @@ function toggleLogs(force) {
 // ───────────────────────── settings ─────────────────────────
 const getPath = (obj, key) => key.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
 
+// ───────────────────────── bug reports (shared/runtime/report.js builds the GitHub link) ─────────────────────────
+const ANDROID_DOWNLOAD = 'https://github.com/icyreimu/flipnizzy/releases/latest';
+const report = { type: 'bug', shot: '' };
+
+async function deviceText() {
+  let os = 'Windows';
+  try {
+    const hints = navigator.userAgentData && (await navigator.userAgentData.getHighEntropyValues(['platformVersion']));
+    if (hints && hints.platformVersion) os = Number(hints.platformVersion.split('.')[0]) >= 13 ? 'Windows 11' : 'Windows 10';
+  } catch { /* older WebView2 */ }
+  const engine = (navigator.userAgent.match(/Edg\/([\d.]+)/) || [])[1];
+  return `${os}${engine ? ` · WebView2 ${engine}` : ''} · ${screen.width}×${screen.height} @${devicePixelRatio}x`;
+}
+
+function gameLine(it) {
+  const cex = it.cex.status === 'ok' ? (it.cex.data ? `CeX ${gbp(it.cex.data.cash)} cash / ${gbp(it.cex.data.voucher)} voucher (${it.cex.data.name})` : 'no CeX match')
+    : it.cex.status === 'error' ? `CeX error: ${it.cex.error}` : 'CeX pending';
+  const st = ebayStats(it);
+  const ebay = it.ebay.status === 'ok' ? (st && st.value != null ? `eBay ${gbp(st.value)} from ${st.sales.length} sold` : 'no eBay sales')
+    : it.ebay.status === 'error' ? `eBay error: ${it.ebay.error}` : 'eBay pending';
+  return `${it.title} · ${it.console || '?'} · ${COND_LABEL[it.condition] || it.condition} — ${cex}; ${ebay}`;
+}
+
+function setReportShot(dataUrl) {
+  report.shot = dataUrl || '';
+  $('#report-shot-img').hidden = !report.shot;
+  if (report.shot) $('#report-shot-img').src = report.shot;
+  $('#report-shot-empty').hidden = Boolean(report.shot);
+  $('#report-shot-remove').hidden = !report.shot;
+  $('#report-shot-last').hidden = Boolean(report.shot) || !state.lastScanImage;
+  $('#report-shot-file').hidden = Boolean(report.shot);
+}
+
+const readAsDataUrl = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(r.result);
+  r.onerror = reject;
+  r.readAsDataURL(file);
+});
+
+function setReportType(type) {
+  report.type = type;
+  for (const b of $$('#report-type button')) b.classList.toggle('active', b.dataset.type === type);
+  $('#report-games').checked = type !== 'idea';
+}
+
+function openReport(type = 'bug') {
+  closeSettings();
+  setReportType(type);
+  $('#report-what').value = '';
+  $('#report-steps').value = '';
+  setReportShot('');
+  const n = state.items.size;
+  $('#report-games').disabled = !n;
+  if (!n) $('#report-games').checked = false;
+  $('#report-games-label').textContent = n ? `The ${plural(n, 'game')} in this scan, with their prices` : 'The games in this scan (none yet)';
+  $('#report').classList.add('open');
+  setTimeout(() => $('#report-what').focus(), 50);
+}
+
+const closeReport = () => $('#report').classList.remove('open');
+const reportOpen = () => $('#report').classList.contains('open');
+
+async function buildReport() {
+  return {
+    type: report.type,
+    app: 'Windows',
+    version: state.version,
+    device: $('#report-device').checked ? await deviceText() : '',
+    what: $('#report-what').value,
+    steps: $('#report-steps').value,
+    games: $('#report-games').checked ? [...state.items.values()].map(gameLine) : [],
+    log: $('#report-log').checked ? state.logs.slice() : [],
+    screenshot: Boolean(report.shot),
+  };
+}
+
+async function sendReport() {
+  if (!$('#report-what').value.trim()) {
+    toast('Say what happened first');
+    $('#report-what').focus();
+    return;
+  }
+  const r = await buildReport();
+  const { url, logLines } = FlipReport.issueUrl(r);
+  if (report.shot) {
+    try {
+      await api.copyImage(report.shot);
+      toast('Screenshot copied: click in the GitHub box and press Ctrl+V to add it');
+    } catch (e) {
+      toast(`Couldn't copy the screenshot (${e}); drag it into GitHub instead`);
+    }
+  } else if (r.log.length && logLines < Math.min(r.log.length, 80)) {
+    toast(`Opening GitHub (only the last ${logLines} log lines fit; use Copy report for all of it)`);
+  }
+  api.openExternal(url);
+  closeReport();
+}
+
+async function copyReport() {
+  await api.copyText(FlipReport.text(await buildReport()));
+  toast(report.shot ? 'Report copied (attach the screenshot separately)' : 'Report copied');
+}
+
+function initReport() {
+  $('#report-type').innerHTML = FlipReport.TYPES.map((t) => `<button type="button" data-type="${t.id}">${esc(t.label)}</button>`).join('');
+  $('#report-type').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-type]');
+    if (b) setReportType(b.dataset.type);
+  });
+  for (const id of ['#btn-report', '#logs-report', '#about-report']) $(id).addEventListener('click', () => openReport('bug'));
+  $('#about-idea').addEventListener('click', () => openReport('idea'));
+  $('#report-close').addEventListener('click', closeReport);
+  $('#report-cancel').addEventListener('click', closeReport);
+  $('#report').addEventListener('mousedown', (e) => { if (e.target.id === 'report') closeReport(); });
+  $('#report-send').addEventListener('click', sendReport);
+  $('#report-copy').addEventListener('click', copyReport);
+  $('#report-shot-last').addEventListener('click', () => setReportShot(state.lastScanImage));
+  $('#report-shot-remove').addEventListener('click', () => setReportShot(''));
+  $('#report-shot-file').addEventListener('click', () => $('#report-shot-input').click());
+  $('#report-shot-input').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) setReportShot(await readAsDataUrl(file));
+    e.target.value = '';
+  });
+  // "On Android too": the About tab has the QR code.
+  $('#empty-android').addEventListener('click', () => openSettings('about'));
+  $('#android-copy').addEventListener('click', async () => {
+    await api.copyText(ANDROID_DOWNLOAD);
+    toast('Link copied: open it on your phone');
+  });
+}
+
+/** Image pasted or dropped while the report is open: it's the screenshot, not something to scan. */
+async function reportTakeImage(file) {
+  if (!reportOpen() || !file) return false;
+  setReportShot(await readAsDataUrl(file));
+  return true;
+}
+
+let qrDrawn = false;
+async function drawAndroidQr() {
+  if (qrDrawn) return;
+  try {
+    $('#android-qr').innerHTML = await api.qrSvg(ANDROID_DOWNLOAD);
+    qrDrawn = true;
+  } catch {
+    $('#android-qr').textContent = 'Couldn\'t draw the code: use "Open download page"';
+  }
+}
+
 function showTab(name) {
+  if (name === 'about') drawAndroidQr();
   for (const b of $$('.modal-nav [data-tab]')) b.classList.toggle('active', b.dataset.tab === name);
   for (const p of $$('.pane')) p.classList.toggle('active', p.dataset.pane === name);
 }
@@ -1044,6 +1203,7 @@ function wire() {
   $('#btn-history').addEventListener('click', openHistory);
   $('#btn-logs').addEventListener('click', () => toggleLogs());
   $('#btn-settings').addEventListener('click', () => openSettings());
+  initReport();
   $('#scan-retry').addEventListener('click', async () => {
     $('#scan-retry').hidden = true;
     if (!(await api.rescan())) toast('Nothing to retry — take the screenshot again');
@@ -1184,10 +1344,18 @@ function wire() {
   }, true);
 
   // Ctrl+V anywhere (outside text boxes) scans the clipboard image.
-  document.addEventListener('paste', (e) => {
-    if (e.target.closest && e.target.closest('input, select, textarea')) return;
+  document.addEventListener('paste', async (e) => {
     const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
-    if (!items.some((i) => i.type.startsWith('image/'))) return;
+    const image = items.find((i) => i.type.startsWith('image/'));
+    if (reportOpen()) {
+      if (image) {
+        e.preventDefault();
+        await reportTakeImage(image.getAsFile());
+      }
+      return;
+    }
+    if (e.target.closest && e.target.closest('input, select, textarea')) return;
+    if (!image) return;
     e.preventDefault();
     api.scanClipboard();
   });
@@ -1198,6 +1366,7 @@ function wire() {
     if (!hasFiles(e)) return;
     e.preventDefault();
     dragDepth++;
+    $('#drop').textContent = reportOpen() ? 'Drop to attach the screenshot' : 'Drop an image to scan it';
     $('#drop').classList.add('show');
   });
   window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
@@ -1212,6 +1381,7 @@ function wire() {
     $('#drop').classList.remove('show');
     const file = Array.from((e.dataTransfer && e.dataTransfer.files) || []).find((f) => f.type.startsWith('image/'));
     if (!file) { toast('Drop an image file (PNG, JPG, WebP…)'); return; }
+    if (await reportTakeImage(file)) return;
     try {
       if (!(await api.scanImage(await imageBytes(file)))) toast("Couldn't read that image");
     } catch {
@@ -1232,6 +1402,7 @@ function wire() {
       openHistory();
     } else if (e.key === 'Escape') {
       if ($('#lightbox').classList.contains('open')) $('#lightbox').classList.remove('open');
+      else if (reportOpen()) closeReport();
       else if ($('#whatsnew').classList.contains('open')) closeWhatsNew();
       else if ($('#history').classList.contains('open')) closeHistory();
       else if ($('#settings').classList.contains('open')) closeSettings();
@@ -1260,7 +1431,10 @@ function listen() {
     const session = ensureSession();
     if (!session.thumb) session.thumb = thumb || '';
     $('#scan-info').hidden = false;
-    if (preview) $('#scan-thumb').src = preview;
+    if (preview) {
+      $('#scan-thumb').src = preview;
+      state.lastScanImage = preview;
+    }
     $('#scan-eyebrow').textContent = 'Last scan';
     $('#scan-notes').textContent = 'Reading the image…';
     $('#scan-retry').hidden = true;

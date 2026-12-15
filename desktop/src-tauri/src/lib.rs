@@ -136,6 +136,8 @@ pub fn run() {
             commands::scan_image,
             commands::cancel_scan,
             commands::rescan,
+            commands::copy_image,
+            commands::qr_svg,
             commands::add_item,
             commands::research,
             commands::toggle_pause,

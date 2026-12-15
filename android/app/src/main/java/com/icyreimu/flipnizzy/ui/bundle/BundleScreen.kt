@@ -127,6 +127,7 @@ fun BundleScreen(
     onScanMore: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
+    onReport: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -222,6 +223,13 @@ fun BundleScreen(
                                 text = { Text("History") },
                                 leadingIcon = { Icon(Icons.Rounded.History, null) },
                                 onClick = { menuOpen = false; onOpenHistory() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Report a problem") },
+                                onClick = {
+                                    menu = false
+                                    onReport()
+                                },
                             )
                             DropdownMenuItem(
                                 text = { Text("Settings") },

@@ -2,6 +2,8 @@
 
 package com.icyreimu.flipnizzy.ui.settings
 
+import androidx.compose.foundation.clickable
+import android.content.Intent
 import android.os.Build
 import android.webkit.CookieManager
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +75,7 @@ import com.icyreimu.flipnizzy.ui.common.SectionLabel
 import java.util.Locale
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onReport: (type: String) -> Unit) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val apiKey by vm.apiKey.collectAsStateWithLifecycle()
     val models by vm.models.collectAsStateWithLifecycle()
@@ -224,6 +226,17 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit) {
             if (update.supported) {
                 item { ToggleRow("Check for updates automatically", "Looks for a new version on GitHub when the app opens.", s.autoUpdate) { v -> set { it.copy(autoUpdate = v) } } }
             }
+
+            // ── Help ──
+            item { SectionLabel("Help") }
+            item {
+                LinkRow("Report a problem", "Send what happened, a screenshot and the activity log. It opens on GitHub ready to submit.") { onReport("bug") }
+            }
+            item { LinkRow("Suggest something", "Ideas are welcome too.") { onReport("idea") } }
+
+            // ── Flipnizzy for Windows ──
+            item { SectionLabel("On your PC") }
+            item { WindowsCard() }
 
             // ── About ──
             item { SectionLabel("About") }
@@ -395,6 +408,55 @@ private fun UpdateCard(u: Updater.State, onCheck: () -> Unit, onInstall: () -> U
                     else -> FilledTonalButton(onClick = onCheck, enabled = !u.busy) { Text("Check now") }
                 }
                 if (u.supported) TextButton(onClick = onOpenReleases) { Text("All releases") }
+            }
+        }
+    }
+}
+
+/** A tappable settings row that goes somewhere. */
+@Composable
+private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** "Flipnizzy is on Windows too": send yourself the link, or open it. */
+@Composable
+private fun WindowsCard() {
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    Card(
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text("Flipnizzy for Windows", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Copy a screenshot of any listing and it prices the games by itself. Free, and it updates itself like this app.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val send = Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, "Flipnizzy for Windows")
+                        .putExtra(Intent.EXTRA_TEXT, "Flipnizzy for Windows: ${Updater.RELEASES_URL}/latest")
+                    context.startActivity(Intent.createChooser(send, "Send the link to your PC"))
+                }) { Text("Send link to my PC") }
+                TextButton(onClick = { runCatching { uri.openUri("${Updater.RELEASES_URL}/latest") } }) { Text("Open") }
             }
         }
     }
