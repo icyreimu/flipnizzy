@@ -171,6 +171,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun log(level: String, text: String) = c.logs.add(level, text)
 
+    /** A short message at the bottom of the screen. */
+    fun toast(text: String) {
+        _events.trySend(UiEvent.Toast(text))
+    }
+
     // ───────────────────────── bug reports ─────────────────────────
 
     private fun gameLine(it: GameItem): String {

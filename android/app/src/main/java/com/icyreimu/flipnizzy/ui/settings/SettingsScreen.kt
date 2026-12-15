@@ -2,6 +2,8 @@
 
 package com.icyreimu.flipnizzy.ui.settings
 
+import com.icyreimu.flipnizzy.BuildConfig
+import com.icyreimu.flipnizzy.core.quietly
 import androidx.compose.foundation.clickable
 import android.content.Intent
 import android.os.Build
@@ -104,7 +106,7 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
                     apiKey = apiKey,
                     highlight = apiKey.isBlank() || section == "ai",
                     onSave = vm::setApiKey,
-                    onGetKey = { runCatching { uri.openUri("https://aistudio.google.com/apikey") } },
+                    onGetKey = { quietly { uri.openUri("https://aistudio.google.com/apikey") } },
                 )
             }
             item {
@@ -222,7 +224,7 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
 
             // ── Updates ──
             item { SectionLabel("Updates") }
-            item { UpdateCard(update, onCheck = vm::checkForUpdate, onInstall = vm::installUpdate, onOpenReleases = { runCatching { uri.openUri(Updater.RELEASES_URL) } }) }
+            item { UpdateCard(update, onCheck = vm::checkForUpdate, onInstall = vm::installUpdate, onOpenReleases = { quietly { uri.openUri(Updater.RELEASES_URL) } }) }
             if (update.supported) {
                 item { ToggleRow("Check for updates automatically", "Looks for a new version on GitHub when the app opens.", s.autoUpdate) { v -> set { it.copy(autoUpdate = v) } } }
             }
@@ -241,17 +243,14 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
             // ── About ──
             item { SectionLabel("About") }
             item {
-                val version = remember {
-                    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
-                }
+                val version = BuildConfig.VERSION_NAME
                 ListItem(
-                    headlineContent = { Text("Flipnizzy $version") },
                     supportingContent = { Text("Made by @icyreimu") },
                     trailingContent = {
-                        TextButton(onClick = { runCatching { uri.openUri("https://github.com/icyreimu/flipnizzy") } }) { Text("GitHub") }
+                        TextButton(onClick = { quietly { uri.openUri("https://github.com/icyreimu/flipnizzy") } }) { Text("GitHub") }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                ) { Text("Flipnizzy $version") }
             }
         }
     }
@@ -456,7 +455,7 @@ private fun WindowsCard() {
                         .putExtra(Intent.EXTRA_TEXT, "Flipnizzy for Windows: ${Updater.RELEASES_URL}/latest")
                     context.startActivity(Intent.createChooser(send, "Send the link to your PC"))
                 }) { Text("Send link to my PC") }
-                TextButton(onClick = { runCatching { uri.openUri("${Updater.RELEASES_URL}/latest") } }) { Text("Open") }
+                TextButton(onClick = { quietly { uri.openUri("${Updater.RELEASES_URL}/latest") } }) { Text("Open") }
             }
         }
     }
@@ -465,7 +464,6 @@ private fun WindowsCard() {
 @Composable
 private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     ListItem(
-        headlineContent = { Text(title) },
         supportingContent = if (subtitle != null) {
             { Text(subtitle) }
         } else {
@@ -474,7 +472,7 @@ private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChan
         trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.padding(horizontal = 4.dp),
-    )
+    ) { Text(title) }
 }
 
 @Composable
@@ -502,7 +500,6 @@ private fun NumberRow(title: String, subtitle: String?, value: Double, decimals:
     var text by remember { mutableStateOf(fmt(value)) }
     LaunchedEffect(value) { if (text.toDoubleOrNull() != value) text = fmt(value) }
     ListItem(
-        headlineContent = { Text(title) },
         supportingContent = if (subtitle != null) {
             { Text(subtitle) }
         } else {
@@ -523,5 +520,5 @@ private fun NumberRow(title: String, subtitle: String?, value: Double, decimals:
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.padding(horizontal = 4.dp),
-    )
+    ) { Text(title) }
 }

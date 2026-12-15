@@ -125,7 +125,7 @@ class Updater(private val app: Application, private val http: OkHttpClient) {
                 val res = http.newCall(Request.Builder().url(a.url).build()).execute()
                 res.use { r ->
                     if (!r.isSuccessful) throw IOException("Download failed (${r.code}).")
-                    val body = r.body ?: throw IOException("Download was empty.")
+                    val body = r.body
                     val total = body.contentLength().takeIf { it > 0 } ?: a.size
                     val digest = MessageDigest.getInstance("SHA-256")
                     body.byteStream().use { input ->

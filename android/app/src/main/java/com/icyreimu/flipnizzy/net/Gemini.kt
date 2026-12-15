@@ -1,5 +1,6 @@
 package com.icyreimu.flipnizzy.net
 
+import com.icyreimu.flipnizzy.core.quietly
 import com.icyreimu.flipnizzy.core.Condition
 import com.icyreimu.flipnizzy.core.Identified
 import com.icyreimu.flipnizzy.core.Platforms
@@ -230,14 +231,14 @@ private object NaturalOrder : Comparator<String> {
 
 /** Runs an OkHttp call without blocking a thread; cancelling the coroutine cancels the request. */
 suspend fun Call.await(): Pair<Int, String> = suspendCancellableCoroutine { cont ->
-    cont.invokeOnCancellation { runCatching { cancel() } }
+    cont.invokeOnCancellation { quietly { cancel() } }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
             if (cont.isActive) cont.resumeWithException(e)
         }
 
         override fun onResponse(call: Call, response: Response) {
-            val result = runCatching { response.use { it.code to (it.body?.string().orEmpty()) } }
+            val result = runCatching { response.use { it.code to it.body.string() } }
             result.fold({ if (cont.isActive) cont.resume(it) }, { if (cont.isActive) cont.resumeWithException(it) })
         }
     })

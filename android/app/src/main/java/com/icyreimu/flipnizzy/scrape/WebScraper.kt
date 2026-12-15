@@ -1,5 +1,6 @@
 package com.icyreimu.flipnizzy.scrape
 
+import com.icyreimu.flipnizzy.core.quietly
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -128,7 +129,7 @@ class WebScraper(private val app: Context, private val log: (level: String, text
 
         val hookViaApi = kind == Kind.CEX && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         if (hookViaApi) {
-            runCatching { WebViewCompat.addDocumentStartJavaScript(web, script("scraper/cex-hook.js"), setOf("https://uk.webuy.com")) }
+            quietly { WebViewCompat.addDocumentStartJavaScript(web, script("scraper/cex-hook.js"), setOf("https://uk.webuy.com")) }
         }
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -185,7 +186,7 @@ class WebScraper(private val app: Context, private val log: (level: String, text
     private fun destroy(tab: Tab) {
         tab.dead = true
         tabs[tab.kind]?.remove(tab)
-        runCatching {
+        quietly {
             host.removeView(tab.web)
             tab.web.stopLoading()
             tab.web.destroy()

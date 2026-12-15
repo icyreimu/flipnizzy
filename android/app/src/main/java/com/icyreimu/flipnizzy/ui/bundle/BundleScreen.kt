@@ -155,9 +155,11 @@ fun BundleScreen(
         if (uri != null) {
             val content = vm.csv()
             scope.launch {
-                withContext(Dispatchers.IO) {
-                    runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) } }
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) } != null }
+                        .getOrDefault(false)
                 }
+                vm.toast(if (saved) "CSV saved" else "Couldn't save the CSV — try another folder")
             }
         }
     }

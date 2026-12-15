@@ -2,6 +2,7 @@
 
 package com.icyreimu.flipnizzy.ui.bundle
 
+import com.icyreimu.flipnizzy.core.quietly
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,7 +80,7 @@ fun ItemCard(
     val flip = Flip.colors
     val cex = item.cex.dataOrNull()
     val platform = item.platform
-    val open = { url: String -> runCatching { uri.openUri(url) } }
+    val open = { url: String -> quietly { uri.openUri(url) } }
 
     Card(
         shape = RoundedCornerShape(28.dp),
@@ -108,7 +109,7 @@ fun ItemCard(
                     )
                     if (!cex?.image.isNullOrEmpty()) {
                         AsyncImage(
-                            model = cex?.image,
+                            model = cex.image,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize(),
