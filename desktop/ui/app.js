@@ -746,6 +746,7 @@ function restoreEntry(entry) {
     $('#scan-info').hidden = false;
     $('#scan-thumb').src = entry.thumb;
     $('#scan-eyebrow').textContent = `Saved scan · ${fmtDate(entry.createdAt)}`;
+    $('#scan-retry').hidden = true;
     $('#scan-notes').textContent = entry.notes || '';
   } else {
     $('#scan-info').hidden = true;
@@ -1031,6 +1032,10 @@ function wire() {
   $('#btn-history').addEventListener('click', openHistory);
   $('#btn-logs').addEventListener('click', () => toggleLogs());
   $('#btn-settings').addEventListener('click', () => openSettings());
+  $('#scan-retry').addEventListener('click', async () => {
+    $('#scan-retry').hidden = true;
+    if (!(await api.rescan())) toast('Nothing to retry — take the screenshot again');
+  });
   $('#logs-clear').addEventListener('click', () => $('#log-list').replaceChildren());
   for (const b of $$('[data-wc]')) b.addEventListener('click', () => api.windowAction(b.dataset.wc));
   for (const b of $$('#mode-seg button')) {
@@ -1246,8 +1251,10 @@ function listen() {
     if (preview) $('#scan-thumb').src = preview;
     $('#scan-eyebrow').textContent = 'Last scan';
     $('#scan-notes').textContent = 'Reading the image…';
+    $('#scan-retry').hidden = true;
   });
-  api.onScanAi(({ notes, count, error, listingPrice }) => {
+  api.onScanAi(({ notes, count, error, listingPrice, canRetry }) => {
+    $('#scan-retry').hidden = !(error && canRetry);
     if (error) { $('#scan-notes').textContent = `⚠ ${error}`; return; }
     const found = count ? `${count} game${count === 1 ? '' : 's'} spotted.` : 'No games spotted.';
     const price = listingPrice ? ` Listed at ${gbp(listingPrice)}.` : '';

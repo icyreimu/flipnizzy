@@ -74,7 +74,25 @@ pub fn cancel_all(app: &AppHandle) {
 }
 
 /// Starts a scan in the background.
+/// The last image scanned, so a failed scan can be retried without taking it again.
+static LAST_IMAGE: std::sync::Mutex<Option<DynamicImage>> = std::sync::Mutex::new(None);
+
+/// Scans the last image again (the "Retry scan" button). False if there's nothing to retry.
+pub fn rescan(app: &AppHandle) -> bool {
+    let img = LAST_IMAGE.lock().unwrap().clone();
+    match img {
+        Some(img) => {
+            start(app, img, "retry");
+            true
+        }
+        None => false,
+    }
+}
+
 pub fn start(app: &AppHandle, img: DynamicImage, source: &'static str) {
+    if source != "retry" {
+        *LAST_IMAGE.lock().unwrap() = Some(img.clone());
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move { run(app, img, source).await });
 }
@@ -114,7 +132,17 @@ async fn run(app: AppHandle, img: DynamicImage, source: &'static str) {
     set_status(&app, "Identifying games…", "busy");
     let t0 = Instant::now();
 
-    let result = gemini::identify_games(&st.http, &key, &settings.model, &for_ai).await;
+    let retry_app = app.clone();
+    let retry_scan = scan.clone();
+    let on_retry = move |attempt: u32| {
+        if !retry_scan.alive() {
+            return false;
+        }
+        set_status(&retry_app, format!("Gemini is busy, trying again ({attempt}/4)…"), "busy");
+        log(&retry_app, "warn", format!("Gemini was busy; retrying (attempt {attempt} of 4)"));
+        true
+    };
+    let result = gemini::identify_games(&st.http, &key, &settings.model, &for_ai, &on_retry).await;
     if !scan.alive() {
         return finish(&app, &scan);
     }
@@ -123,7 +151,7 @@ async fn run(app: AppHandle, img: DynamicImage, source: &'static str) {
         Err(e) => {
             let msg = gemini::friendly_error(&e);
             log(&app, "error", format!("Gemini: {}", state::short_error(&e)));
-            emit(&app, "scan:ai", json!({ "scanId": scan.id, "error": msg }));
+            emit(&app, "scan:ai", json!({ "scanId": scan.id, "error": msg, "canRetry": true }));
             set_status(&app, msg, "error");
             return finish(&app, &scan);
         }

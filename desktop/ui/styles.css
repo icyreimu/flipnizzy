@@ -653,3 +653,4 @@ body:not(.os-win32) .wc { display: none; }
 .h-row img, .h-thumb { border-radius: 14px; }
 .toast { border-radius: 16px; padding: 12px 18px; }
 .drop { border-radius: 28px; }
+.scan-retry { margin-left: auto; align-self: center; flex: none; }

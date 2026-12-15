@@ -207,7 +207,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             setStatus("Identifying games…", StatusKind.BUSY)
 
             val result = try {
-                c.gemini.identifyGames(apiKey.value, settings.value.model, forAi)
+                c.gemini.identifyGames(apiKey.value, settings.value.model, forAi) { attempt ->
+                    setStatus("Gemini is busy, trying again ($attempt/4)…", StatusKind.BUSY)
+                    log("warn", "Gemini was busy; retrying (attempt $attempt of 4)")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

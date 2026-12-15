@@ -22,6 +22,7 @@
     scanClipboard: () => invoke('scan_clipboard'),
     scanImage: (bytes) => invoke('scan_image', bytes), // raw bytes, no JSON
     cancelScan: () => invoke('cancel_scan'),
+    rescan: () => invoke('rescan'),
     addItem: (item) => invoke('add_item', { item }),
     research: (item) => invoke('research', { item }), // item.parts: ['cex'] or ['ebay'] redoes only that half
     togglePause: () => invoke('toggle_pause'),

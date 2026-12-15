@@ -129,6 +129,7 @@ pub fn run() {
             commands::scan_clipboard,
             commands::scan_image,
             commands::cancel_scan,
+            commands::rescan,
             commands::add_item,
             commands::research,
             commands::toggle_pause,

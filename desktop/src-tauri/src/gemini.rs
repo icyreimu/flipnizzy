@@ -65,7 +65,49 @@ async fn send(client: &reqwest::Client, req: reqwest::RequestBuilder) -> Result<
     Ok(body)
 }
 
-pub async fn identify_games(client: &reqwest::Client, api_key: &str, model: &str, jpeg_base64: &str) -> Result<ScanResult, String> {
+/// Waits before each automatic retry when Gemini is busy (plus a little jitter).
+const BUSY_RETRY_DELAYS_MS: [u64; 3] = [1_000, 2_500, 5_000];
+
+/// Google sheds traffic with 500/502/503/504 ("high demand") when a model is busy. Those usually
+/// succeed a moment later, so they're retried automatically. Quota (429) and key errors are not.
+pub fn is_busy(err: &str) -> bool {
+    let m = err.to_lowercase();
+    ["500 ", "502 ", "503 ", "504 "].iter().any(|c| m.starts_with(c))
+        || ["unavailable", "high demand", "overloaded", "deadline expired", "internal error"].iter().any(|w| m.contains(w))
+}
+
+/// Sends the request, retrying up to three times while Gemini is busy. `on_retry(attempt)` runs before
+/// each retry (attempt 2, 3, 4) and returns false to give up (e.g. the scan was cancelled).
+async fn send_retrying(
+    client: &reqwest::Client,
+    make: impl Fn() -> reqwest::RequestBuilder,
+    on_retry: &(dyn Fn(u32) -> bool + Send + Sync),
+) -> Result<Value, String> {
+    let mut attempt = 1;
+    loop {
+        match send(client, make()).await {
+            Err(e) if is_busy(&e) && (attempt as usize) <= BUSY_RETRY_DELAYS_MS.len() => {
+                let wait = BUSY_RETRY_DELAYS_MS[attempt as usize - 1]
+                    + u64::from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_millis()).unwrap_or(0))
+                        % 400;
+                tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+                attempt += 1;
+                if !on_retry(attempt) {
+                    return Err(e);
+                }
+            }
+            other => return other,
+        }
+    }
+}
+
+pub async fn identify_games(
+    client: &reqwest::Client,
+    api_key: &str,
+    model: &str,
+    jpeg_base64: &str,
+    on_retry: &(dyn Fn(u32) -> bool + Send + Sync),
+) -> Result<ScanResult, String> {
     if api_key.trim().is_empty() {
         return Err("No Gemini API key set. Add one in Settings → AI.".into());
     }
@@ -89,7 +131,7 @@ pub async fn identify_games(client: &reqwest::Client, api_key: &str, model: &str
     };
     let url = format!("{BASE}/models/{}:generateContent", model.trim());
     let post = |cfg: &Value| client.post(&url).header("x-goog-api-key", api_key).json(&body(cfg));
-    let first = send(client, post(&config)).await;
+    let first = send_retrying(client, || post(&config), on_retry).await;
     let res = match first {
         Ok(v) => v,
         Err(e) if config.get("thinkingConfig").is_some() && e.to_lowercase().contains("thinking") => {
@@ -97,7 +139,7 @@ pub async fn identify_games(client: &reqwest::Client, api_key: &str, model: &str
             if let Some(o) = config.as_object_mut() {
                 o.remove("thinkingConfig");
             }
-            send(client, post(&config)).await?
+            send_retrying(client, || post(&config), on_retry).await?
         }
         Err(e) => return Err(e),
     };
@@ -228,6 +270,8 @@ pub fn friendly_error(msg: &str) -> String {
         "Gemini rejected the API key — check it in Settings.".into()
     } else if has(&["404 ", "not found"]) {
         "That Gemini model isn't available — pick another in Settings.".into()
+    } else if is_busy(msg) {
+        "Gemini is busy right now (that's Google's servers, not Flipnizzy). Press Retry scan in a moment.".into()
     } else if has(&["429 ", "quota", "resource_exhausted", "rate"]) {
         "Gemini rate limit or quota hit — wait a moment or switch model.".into()
     } else if has(&["dns", "connect", "timed out", "timeout", "network", "error sending request"]) {
@@ -244,6 +288,16 @@ pub fn friendly_error(msg: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn busy_errors_are_retried_but_quota_and_keys_are_not() {
+        use super::is_busy;
+        assert!(is_busy("503 UNAVAILABLE: This model is currently experiencing high demand."));
+        assert!(is_busy("500 INTERNAL: An internal error has occurred."));
+        assert!(!is_busy("429 RESOURCE_EXHAUSTED: Quota exceeded"));
+        assert!(!is_busy("400 INVALID_ARGUMENT: API key not valid."));
+        assert!(super::friendly_error("503 UNAVAILABLE: high demand").contains("Retry scan"));
+    }
+
     use super::*;
 
     #[test]

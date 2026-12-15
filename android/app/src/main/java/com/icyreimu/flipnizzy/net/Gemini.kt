@@ -4,6 +4,7 @@ import com.icyreimu.flipnizzy.core.Condition
 import com.icyreimu.flipnizzy.core.Identified
 import com.icyreimu.flipnizzy.core.Platforms
 import com.icyreimu.flipnizzy.core.ScanResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -19,8 +20,9 @@ import java.util.Base64
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToLong
+import kotlin.random.Random
 
-class GeminiException(message: String) : IOException(message)
+class GeminiException(message: String, val code: Int = 0) : IOException(message)
 
 /**
  * Gemini over plain REST. The prompt and response schema are shared with the desktop app
@@ -31,7 +33,11 @@ class GeminiClient(private val http: OkHttpClient, private val prompt: String, p
     private val base = "https://generativelanguage.googleapis.com/v1beta"
     private val json = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun identifyGames(apiKey: String, model: String, jpeg: ByteArray): ScanResult {
+    /**
+     * [onRetry] runs before each automatic retry while Gemini is busy (attempt 2, 3, 4), so the
+     * screen can say what's happening.
+     */
+    suspend fun identifyGames(apiKey: String, model: String, jpeg: ByteArray, onRetry: (attempt: Int) -> Unit = {}): ScanResult {
         if (apiKey.isBlank()) throw GeminiException("No Gemini API key set. Add one in Settings → AI.")
         val b64 = Base64.getEncoder().encodeToString(jpeg)
         val config = JSONObject()
@@ -60,11 +66,11 @@ class GeminiClient(private val http: OkHttpClient, private val prompt: String, p
 
         val url = "$base/models/${model.trim()}:generateContent"
         val res = try {
-            post(url, apiKey, body(config))
+            postRetrying(url, apiKey, body(config), onRetry)
         } catch (e: GeminiException) {
             if (!config.has("thinkingConfig") || !Regex("thinking", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())) throw e
             config.remove("thinkingConfig") // model doesn't accept that thinking setting — retry without it
-            post(url, apiKey, body(config))
+            postRetrying(url, apiKey, body(config), onRetry)
         }
         return parseAnswer(res)
     }
@@ -125,6 +131,24 @@ class GeminiClient(private val http: OkHttpClient, private val prompt: String, p
         return ScanResult(games, listingPrice, parsed.optString("notes").trim())
     }
 
+    /**
+     * Google sheds traffic with 500/502/503/504 ("high demand") when a model is busy; those usually work a
+     * moment later, so they're retried up to three times. Quota (429) and key errors aren't retried.
+     */
+    private suspend fun postRetrying(url: String, apiKey: String, body: JSONObject, onRetry: (Int) -> Unit): JSONObject {
+        var attempt = 1
+        while (true) {
+            try {
+                return post(url, apiKey, body)
+            } catch (e: GeminiException) {
+                if (!isBusy(e) || attempt > BUSY_RETRY_DELAYS_MS.size) throw e
+                delay(BUSY_RETRY_DELAYS_MS[attempt - 1] + Random.nextLong(400))
+                attempt++
+                onRetry(attempt)
+            }
+        }
+    }
+
     private suspend fun post(url: String, apiKey: String, body: JSONObject): JSONObject =
         send(
             Request.Builder().url(url)
@@ -138,13 +162,13 @@ class GeminiClient(private val http: OkHttpClient, private val prompt: String, p
         val obj = try {
             JSONObject(text.ifBlank { "{}" })
         } catch (_: Exception) {
-            if (code !in 200..299) throw GeminiException("HTTP $code: ${text.take(160)}")
+            if (code !in 200..299) throw GeminiException("HTTP $code: ${text.take(160)}", code)
             throw GeminiException("Gemini's answer wasn't valid JSON.")
         }
         if (code !in 200..299) {
             val err = obj.optJSONObject("error")
             val msg = err?.optString("message").orEmpty().ifEmpty { text.take(160) }
-            throw GeminiException("$code ${err?.optString("status").orEmpty()}: $msg".trim())
+            throw GeminiException("$code ${err?.optString("status").orEmpty()}: $msg".trim(), code)
         }
         return obj
     }
@@ -161,10 +185,18 @@ class GeminiClient(private val http: OkHttpClient, private val prompt: String, p
     private fun schema(): JSONObject = JSONObject(schemaJson)
 
     companion object {
+        private val BUSY_RETRY_DELAYS_MS = longArrayOf(1_000, 2_500, 5_000)
+
+        fun isBusy(e: Throwable): Boolean {
+            if (e is GeminiException && e.code in setOf(500, 502, 503, 504)) return true
+            return Regex("""unavailable|high demand|overloaded|deadline expired""", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())
+        }
+
         fun friendlyError(e: Throwable): String {
             val msg = e.message ?: e.toString()
             val r = { p: String -> Regex(p, RegexOption.IGNORE_CASE).containsMatchIn(msg) }
             return when {
+                isBusy(e) -> "Gemini is busy right now (that's Google's servers, not Flipnizzy). Tap Try again in a moment."
                 r("""api key not valid|api_key_invalid|unauthenticated|permission_denied|\b401\b|\b403\b""") -> "Gemini rejected the API key — check it in Settings."
                 r("""\b404\b|not found""") -> "That Gemini model isn't available — pick another in Settings."
                 r("""\b429\b|quota|resource_exhausted|rate""") -> "Gemini rate limit or quota hit — wait a moment or switch model."

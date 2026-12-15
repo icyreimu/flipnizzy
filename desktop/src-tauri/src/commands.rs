@@ -126,6 +126,12 @@ pub async fn scan_image(app: AppHandle, request: Request<'_>) -> Result<bool, St
     Ok(tauri::async_runtime::spawn_blocking(move || scan::scan_bytes(&app, &bytes, "dropped image")).await.unwrap_or(false))
 }
 
+/// Scans the last image again after Gemini failed.
+#[tauri::command]
+pub fn rescan(app: AppHandle) -> bool {
+    scan::rescan(&app)
+}
+
 #[tauri::command]
 pub fn cancel_scan(app: AppHandle) {
     scan::cancel_all(&app);
