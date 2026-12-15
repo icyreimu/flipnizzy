@@ -21,7 +21,12 @@ val releaseStore: String? = secret("storeFile", "ANDROID_KEYSTORE_PATH")
 
 android {
     namespace = "com.icyreimu.flipnizzy"
-    compileSdk = 37
+    // Builds against Android 17's latest SDK update (37.2); newer Compose and Coil need at least 37.1.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.icyreimu.flipnizzy"
