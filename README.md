@@ -20,10 +20,8 @@
   <img src="docs/img/android.png" height="420" alt="Flipnizzy on Android: a bundle photographed with the camera and priced">
 </p>
 
-⚠️ This shi vibecoded as hell bruh. This line is the only thing I've done manually.
-
 > [!NOTE]
-> **Flipnizzy is still a work in progress.** Expect the odd bug, especially when CeX or eBay change their sites. If something breaks, shows a wrong price or picks the wrong game, please report it: use **Report a problem** in the app (it fills in the details for you) or [open an issue](https://github.com/icyreimu/flipnizzy/issues/new/choose). Ideas are welcome too.
+> **Flipnizzy is still a work in progress, and it's vibecoded: built almost entirely with AI.** Expect the odd bug, especially when CeX or eBay change their sites. If something breaks, shows a wrong price or picks the wrong game, please report it: use **Report a problem** in the app (it fills in the details for you) or [open an issue](https://github.com/icyreimu/flipnizzy/issues/new/choose). Ideas are welcome too.
 
 ## Download
 
