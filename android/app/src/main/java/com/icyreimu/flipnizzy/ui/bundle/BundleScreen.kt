@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
@@ -226,10 +227,8 @@ fun BundleScreen(
                             )
                             DropdownMenuItem(
                                 text = { Text("Report a problem") },
-                                onClick = {
-                                    menu = false
-                                    onReport()
-                                },
+                                leadingIcon = { Icon(Icons.Rounded.Flag, null) },
+                                onClick = { menuOpen = false; onReport() },
                             )
                             DropdownMenuItem(
                                 text = { Text("Settings") },

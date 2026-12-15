@@ -77,7 +77,7 @@ jobs:
         run: cargo test
       - name: Lints
         working-directory: desktop/src-tauri
-        run: cargo clippy --all-targets
+        run: cargo clippy --all-targets -- -D warnings
       # A test installer for every push to main (not signed for auto-updates; that's the Release workflow).
       - name: Build a test installer
         if: github.event_name != 'pull_request'

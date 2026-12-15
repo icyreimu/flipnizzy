@@ -291,15 +291,25 @@
    * markers too (challenge form, Turnstile widget, the challenge script's settings object).
    */
   const CHECK_WORDS = /just a moment|attention required|verify(ing)? (that )?you('|’)?re (a )?human|verify you are human|checking your browser|performing security verification|pardon our interruption/i;
-  function isBotCheck() {
-    const head = `${document.title || ''} ${txt(document.body).slice(0, 800)}`;
-    if (CHECK_WORDS.test(head)) return true;
+  function isBotCheck(getBodyText = () => txt(document.body)) {
+    // Cheap checks first; the page text (layout work on a big page) only if they don't decide it.
     if (window._cf_chl_opt) return true;
     if (location.pathname.includes('/splashui/') || location.pathname.includes('/cdn-cgi/challenge-platform/')) return true;
-    return Boolean(document.querySelector(
+    if (document.querySelector(
       '#challenge-form, #challenge-running, #challenge-stage, #challenge-success-text, [name="cf-turnstile-response"], '
       + 'iframe[src*="challenges.cloudflare.com"], script[src*="/cdn-cgi/challenge-platform/"]',
-    ));
+    )) return true;
+    if (CHECK_WORDS.test(document.title || '')) return true;
+    return CHECK_WORDS.test(getBodyText().slice(0, 800));
+  }
+
+  /** The page's visible text, read at most once per call (it's the slow part on a big page). */
+  function lazyBodyText() {
+    let text = null;
+    return () => {
+      if (text === null) text = txt(document.body);
+      return text;
+    };
   }
 
   /**
@@ -317,8 +327,8 @@
     const early = pageState();
     if (early) return early;
     const searchUrl = location.href;
-    const bodyText = txt(document.body);
-    if (isBotCheck()) {
+    const bodyText = lazyBodyText();
+    if (isBotCheck(bodyText)) {
       return { status: 'challenge', href: location.href };
     }
 
@@ -340,7 +350,7 @@
       }
       if (cards.length >= 30) break;
     }
-    const empty = !cards.length && /no (results|products) found|0 results|couldn.t find any/i.test(bodyText.slice(0, 4000));
+    const empty = !cards.length && /no (results|products) found|0 results|couldn.t find any/i.test(bodyText().slice(0, 4000));
 
     // 1) The product JSON captured by cex-hook.js — cleanest data. The site loads it in several responses
     //    (search results, recommendations…), so wait until the results are on screen or the data has settled.
@@ -368,12 +378,12 @@
     const early = pageState();
     if (early) return early;
     const url = ebaySearchUrl(q, s);
-    const bodyText = txt(document.body);
+    const bodyText = txt(document.body); // eBay needs it every time (sign-in, block and empty checks)
     const head = `${document.title || ''} ${bodyText.slice(0, 800)}`;
     const allLinks = document.querySelectorAll('a[href*="/itm/"]');
     const debug = { title: document.title || '', url: location.href, links: allLinks.length, mode: '', body: bodyText.slice(0, 300) };
 
-    if (isBotCheck()) {
+    if (isBotCheck(() => bodyText)) {
       return { status: 'challenge', href: location.href };
     }
     // eBay only shows sold listings to signed-in users; otherwise it bounces to signin.ebay.co.uk.

@@ -2,6 +2,10 @@
 
 package com.icyreimu.flipnizzy.ui.history
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.produceState
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -164,7 +168,10 @@ private fun summarize(e: HistoryEntry, vm: MainViewModel): EntrySummary {
 
 @Composable
 private fun HistoryRow(entry: HistoryEntry, summary: EntrySummary, onOpen: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
-    val thumb = remember(entry.thumb) { Images.fromBase64(entry.thumb)?.asImageBitmap() }
+    // Decoded in the background so scrolling stays smooth.
+    val thumb by produceState<ImageBitmap?>(null, entry.thumb) {
+        value = withContext(Dispatchers.Default) { Images.fromBase64(entry.thumb)?.asImageBitmap() }
+    }
     val flip = Flip.colors
     Card(
         onClick = onOpen,
@@ -179,8 +186,9 @@ private fun HistoryRow(entry: HistoryEntry, summary: EntrySummary, onOpen: () ->
                     .clip(RoundedCornerShape(18.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             ) {
-                if (thumb != null) {
-                    Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp))
+                val bitmap = thumb // a delegated value can't be smart-cast
+                if (bitmap != null) {
+                    Image(bitmap, null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp))
                 }
             }
             Spacer(Modifier.width(12.dp))

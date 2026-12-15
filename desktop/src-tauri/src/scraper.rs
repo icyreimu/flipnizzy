@@ -334,10 +334,6 @@ impl Scraper {
     }
 }
 
-pub fn is_scraper_window(label: &str) -> bool {
-    label.starts_with("scraper-")
-}
-
 /// A normal, visible browser window for signing in to eBay or solving a bot check. It shares cookies with
 /// the lookup windows, so once you're through here, lookups work again.
 /// Set by the watcher just before it closes the browser because the check passed.

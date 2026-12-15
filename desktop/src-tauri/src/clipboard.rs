@@ -96,7 +96,7 @@ pub fn start_watcher(app: AppHandle) {
             let mut cb: Option<arboard::Clipboard> = None;
             // Ignore whatever was on the clipboard before Flipnizzy started.
             let mut last_seq = sequence();
-            let mut last_sig = arboard::Clipboard::new().ok().as_mut().and_then(|c| read(c)).map(|c| c.sig);
+            let mut last_sig = arboard::Clipboard::new().ok().as_mut().and_then(read).map(|c| c.sig);
             let mut last_error = String::new();
             loop {
                 std::thread::sleep(Duration::from_millis(700));
@@ -129,7 +129,7 @@ pub fn start_watcher(app: AppHandle) {
                         }
                     }
                 }
-                let Some(clip) = cb.as_mut().and_then(|c| read(c)) else { continue };
+                let Some(clip) = cb.as_mut().and_then(read) else { continue };
                 if Some(clip.sig) == last_sig {
                     continue;
                 }

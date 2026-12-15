@@ -260,30 +260,35 @@ pub fn clear_cache(app: AppHandle, st: State<'_, AppState>) {
     log(&app, "info", "Price cache cleared.");
 }
 
-#[tauri::command]
-pub fn list_history(st: State<'_, AppState>) -> Vec<Value> {
-    if st.settings().save_history {
-        st.history.list()
-    } else {
-        Vec::new()
-    }
+/// History is a file of up to a few MB, so it's read and written off the main thread (sync commands
+/// run on it and would freeze the window for a moment).
+async fn with_history<T: Send + 'static>(app: AppHandle, f: impl FnOnce(&AppState) -> T + Send + 'static) -> Option<T> {
+    tauri::async_runtime::spawn_blocking(move || f(&state::state(&app))).await.ok()
 }
 
 #[tauri::command]
-pub fn save_history(st: State<'_, AppState>, entry: Value) {
-    if st.settings().save_history && entry.is_object() {
-        st.history.save(entry, settings::now_ms());
-    }
+pub async fn list_history(app: AppHandle) -> Vec<Value> {
+    with_history(app, |st| if st.settings().save_history { st.history.list() } else { Vec::new() }).await.unwrap_or_default()
 }
 
 #[tauri::command]
-pub fn delete_history(st: State<'_, AppState>, id: String) {
-    st.history.remove(&id);
+pub async fn save_history(app: AppHandle, entry: Value) {
+    with_history(app, move |st| {
+        if st.settings().save_history && entry.is_object() {
+            st.history.save(entry, settings::now_ms());
+        }
+    })
+    .await;
 }
 
 #[tauri::command]
-pub fn clear_history(st: State<'_, AppState>) {
-    st.history.clear();
+pub async fn delete_history(app: AppHandle, id: String) {
+    with_history(app, move |st| st.history.remove(&id)).await;
+}
+
+#[tauri::command]
+pub async fn clear_history(app: AppHandle) {
+    with_history(app, |st| st.history.clear()).await;
 }
 
 #[tauri::command]
