@@ -22,6 +22,9 @@
 
 ⚠️ This shi vibecoded as hell bruh. This line is the only thing I've done manually.
 
+> [!NOTE]
+> **Flipnizzy is still a work in progress.** Expect the odd bug, especially when CeX or eBay change their sites. If something breaks, shows a wrong price or picks the wrong game, please report it: use **Report a problem** in the app (it fills in the details for you) or [open an issue](https://github.com/icyreimu/flipnizzy/issues/new/choose). Ideas are welcome too.
+
 ## Download
 
 Grab both from **[Releases](https://github.com/icyreimu/flipnizzy/releases/latest)**:
