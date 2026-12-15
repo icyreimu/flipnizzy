@@ -58,6 +58,8 @@ Windows uses the Edge WebView2 engine that comes with Windows 10 and 11, so ther
 
 ## How it's built
 
+Flipnizzy is written in **Rust** (Windows app backend, via Tauri 2), **Kotlin** (Android app) and **JavaScript** (the Windows screens and the shared scraper and pricing code that both apps use).
+
 ```
 shared/     The parts both apps use, so a fix lands in both
   runtime/    flip-scraper.js (reads CeX and eBay), platforms.json, the Gemini prompt and schema, pricing.js
