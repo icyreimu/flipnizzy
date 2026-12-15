@@ -78,3 +78,16 @@ jobs:
       - name: Lints
         working-directory: desktop/src-tauri
         run: cargo clippy --all-targets
+      # A test installer for every push to main (not signed for auto-updates; that's the Release workflow).
+      - name: Build a test installer
+        if: github.event_name != 'pull_request'
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: flipnizzy-windows-installer
+          path: desktop/src-tauri/target/release/bundle/nsis/*.exe
+          retention-days: 14
