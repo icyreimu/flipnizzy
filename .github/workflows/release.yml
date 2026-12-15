@@ -42,12 +42,19 @@ jobs:
         run: node scripts/check-version.mjs --tag "$TAG"
       - name: Create the tag (Run workflow button)
         if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            echo "::error::$TAG already exists. Bump the version first (node scripts/bump-version.mjs patch)."; exit 1
+            # Fine if an earlier attempt made it and the release never got published; otherwise it's taken.
+            if [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null)" = "false" ]; then
+              echo "::error::$TAG is already released. Bump the version first (node scripts/bump-version.mjs patch)."; exit 1
+            fi
+            echo "::notice::$TAG already exists from an earlier attempt; carrying on with it."
+          else
+            git tag "$TAG"
+            git push origin "refs/tags/$TAG"
           fi
-          git tag "$TAG"
-          git push origin "refs/tags/$TAG"
       - name: Signing is set up
         env:
           TAURI_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -71,8 +78,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           node scripts/release-notes.mjs "$VERSION" > notes.md
-          gh release create "$TAG" --draft --verify-tag --title "Flipnizzy $VERSION" --notes-file notes.md
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::Reusing the draft release from an earlier attempt."
+            gh release edit "$TAG" --notes-file notes.md --title "Flipnizzy $VERSION"
+          else
+            gh release create "$TAG" --draft --verify-tag --title "Flipnizzy $VERSION" --notes-file notes.md
+          fi
+          id=$(gh release view "$TAG" --json databaseId -q .databaseId)
           [ -n "$id" ] || { echo "::error::Couldn't find the draft release"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
