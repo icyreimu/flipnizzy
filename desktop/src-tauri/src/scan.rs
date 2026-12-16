@@ -162,9 +162,9 @@ async fn run(app: AppHandle, img: DynamicImage, source: &'static str) {
         &app,
         "ai",
         format!(
-            "{}{} found {} in {} ms.{price_note} {}",
+            "{} ({} detail) found {} in {} ms.{price_note} {}",
             settings.model,
-            format!(" ({} detail)", settings.image_detail),
+            settings.image_detail,
             plural(result.games.len(), "game"),
             t0.elapsed().as_millis(),
             result.notes
