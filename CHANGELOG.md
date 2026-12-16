@@ -2,6 +2,13 @@
 
 Both apps share one version number. Each `## x.y.z` section below becomes that version's GitHub release text.
 
+## 3.0.3
+
+- **Image detail now starts on Low**, which is quicker and cheaper and works well for most photos. If you're updating from 3.0.2, your current level is kept: switch to Low in Settings → AI to try it. For busy photos with lots of small spines, like a full shelf or a big pile, Medium or High is less likely to miss a game.
+- **Tidier settings on Android.** Profit is nearer the top. The eBay filters and the advanced options (Gemini model, lookup speed, price cache) fold away until you tap them. Help and About are now one section.
+- Removed "Request desktop CeX pages" and "eBay fast mode" from Android. Lookups work the same without them.
+- Windows settings use the same order and wording as Android.
+
 ## 3.0.2
 
 - New **Image detail** setting in Settings → AI: High, Medium or Low. Medium sends Gemini about half as much per photo, so scans use fewer tokens and can be quicker. It may miss small text on game spines, so try it on a few of your own photos. High is still the default, so nothing changes unless you pick another option.
