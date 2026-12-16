@@ -2,6 +2,11 @@
 
 Both apps share one version number. Each `## x.y.z` section below becomes that version's GitHub release text.
 
+## 3.0.2
+
+- New **Image detail** setting in Settings → AI: High, Medium or Low. Medium sends Gemini about half as much per photo, so scans use fewer tokens and can be quicker. It may miss small text on game spines, so try it on a few of your own photos. High is still the default, so nothing changes unless you pick another option.
+- The activity log shows the detail level next to how long each scan took, so you can compare.
+
 ## 3.0.1
 
 - The first update delivered by the apps themselves: if you're reading this inside Flipnizzy, updating works.
