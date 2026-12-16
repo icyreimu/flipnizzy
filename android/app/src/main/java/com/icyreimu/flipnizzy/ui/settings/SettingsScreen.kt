@@ -122,8 +122,8 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
             item {
                 ChoiceRow(
                     title = "Image detail",
-                    subtitle = "Medium uses about half the tokens per scan and can be quicker, but may miss small text on game spines.",
-                    options = listOf("high" to "High", "medium" to "Medium", "low" to "Low"),
+                    subtitle = "Low is the quickest and cheapest, and works well for most photos. For busy photos with lots of small spines, like a full shelf or a big pile, Medium or High is less likely to miss a game or misread a title.",
+                    options = listOf("low" to "Low", "medium" to "Medium", "high" to "High"),
                     selected = s.imageDetail,
                     onSelect = { v -> set { it.copy(imageDetail = v) } },
                 )

@@ -89,7 +89,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             model: DEFAULT_MODEL.into(),
-            image_detail: "high".into(),
+            image_detail: "low".into(),
             theme: "dark".into(),
             auto_scan: true,
             new_scan_mode: "replace".into(),
@@ -155,7 +155,7 @@ impl Settings {
         self.ebay_postage_cost = clamp(self.ebay_postage_cost, 0.0, 50.0);
         self.target_profit = clamp(self.target_profit, 0.0, 10_000.0);
         self.new_scan_mode = pick(&self.new_scan_mode, &["replace", "append"], "replace");
-        self.image_detail = pick(&self.image_detail, &["high", "medium", "low"], "high");
+        self.image_detail = pick(&self.image_detail, &["high", "medium", "low"], "low");
         self.theme = pick(&self.theme, &["dark", "light", "system"], "dark");
         self.ebay_stat = pick(&self.ebay_stat, &["median", "mean"], "median");
         self.list_sort = pick(&self.list_sort, &["scan", "value", "ebay", "cash", "name"], "scan");

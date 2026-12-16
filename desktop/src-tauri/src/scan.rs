@@ -164,7 +164,7 @@ async fn run(app: AppHandle, img: DynamicImage, source: &'static str) {
         format!(
             "{}{} found {} in {} ms.{price_note} {}",
             settings.model,
-            if settings.image_detail == "high" { String::new() } else { format!(" ({} detail)", settings.image_detail) },
+            format!(" ({} detail)", settings.image_detail),
             plural(result.games.len(), "game"),
             t0.elapsed().as_millis(),
             result.notes

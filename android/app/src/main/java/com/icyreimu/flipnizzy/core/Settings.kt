@@ -4,7 +4,7 @@ package com.icyreimu.flipnizzy.core
 data class Settings(
     val model: String = DEFAULT_MODEL,
     /** How much detail Gemini sees in each photo: high | medium | low. Lower uses fewer tokens. */
-    val imageDetail: String = "high",
+    val imageDetail: String = "low",
     val theme: String = "system", // system | dark | light
     val dynamicColor: Boolean = true,
     val newScanMode: String = "replace", // replace | append
@@ -33,7 +33,7 @@ data class Settings(
 ) {
     fun sanitized(): Settings = copy(
         model = model.trim().ifEmpty { DEFAULT_MODEL },
-        imageDetail = imageDetail.takeIf { it in DETAILS } ?: "high",
+        imageDetail = imageDetail.takeIf { it in DETAILS } ?: "low",
         theme = theme.takeIf { it in THEMES } ?: "system",
         newScanMode = newScanMode.takeIf { it in SCAN_MODES } ?: "replace",
         listSort = listSort.takeIf { it in SORTS } ?: "scan",
