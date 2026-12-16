@@ -142,7 +142,7 @@ async fn run(app: AppHandle, img: DynamicImage, source: &'static str) {
         log(&retry_app, "warn", format!("Gemini was busy; retrying (attempt {attempt} of 4)"));
         true
     };
-    let result = gemini::identify_games(&st.http, &key, &settings.model, &for_ai, &on_retry).await;
+    let result = gemini::identify_games(&st.http, &key, &settings.model, &settings.image_detail, &for_ai, &on_retry).await;
     if !scan.alive() {
         return finish(&app, &scan);
     }
@@ -162,8 +162,9 @@ async fn run(app: AppHandle, img: DynamicImage, source: &'static str) {
         &app,
         "ai",
         format!(
-            "{} found {} in {} ms.{price_note} {}",
+            "{}{} found {} in {} ms.{price_note} {}",
             settings.model,
+            if settings.image_detail == "high" { String::new() } else { format!(" ({} detail)", settings.image_detail) },
             plural(result.games.len(), "game"),
             t0.elapsed().as_millis(),
             result.notes

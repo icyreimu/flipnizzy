@@ -252,7 +252,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             setStatus("Identifying games…", StatusKind.BUSY)
 
             val result = try {
-                c.gemini.identifyGames(apiKey.value, settings.value.model, forAi) { attempt ->
+                c.gemini.identifyGames(apiKey.value, settings.value.model, settings.value.imageDetail, forAi) { attempt ->
                     setStatus("Gemini is busy, trying again ($attempt/4)…", StatusKind.BUSY)
                     log("warn", "Gemini was busy; retrying (attempt $attempt of 4)")
                 }
@@ -267,7 +267,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             val priceNote = result.listingPrice?.let { " Listing price ${gbp(it)}." }.orEmpty()
-            log("ai", "${settings.value.model} found ${plural(result.games.size, "game")} in ${System.currentTimeMillis() - t0} ms.$priceNote ${result.notes}")
+            val detail = settings.value.imageDetail.takeIf { it != "high" }?.let { " ($it detail)" }.orEmpty()
+            log("ai", "${settings.value.model}$detail found ${plural(result.games.size, "game")} in ${System.currentTimeMillis() - t0} ms.$priceNote ${result.notes}")
             sessionNotes = result.notes
             updateScan(id) {
                 it.copy(

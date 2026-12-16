@@ -105,6 +105,7 @@ pub async fn identify_games(
     client: &reqwest::Client,
     api_key: &str,
     model: &str,
+    detail: &str,
     jpeg_base64: &str,
     on_retry: &(dyn Fn(u32) -> bool + Send + Sync),
 ) -> Result<ScanResult, String> {
@@ -115,6 +116,9 @@ pub async fn identify_games(
     let mut config = json!({ "responseMimeType": "application/json", "responseSchema": schema });
     if let Some(t) = thinking_for(model) {
         config["thinkingConfig"] = t;
+    }
+    if let Some(r) = media_resolution_for(detail) {
+        config["mediaResolution"] = json!(r);
     }
     let lower = model.to_lowercase();
     if lower.contains("gemini-1.") || lower.contains("gemini-2.") {
@@ -131,19 +135,35 @@ pub async fn identify_games(
     };
     let url = format!("{BASE}/models/{}:generateContent", model.trim());
     let post = |cfg: &Value| client.post(&url).header("x-goog-api-key", api_key).json(&body(cfg));
-    let first = send_retrying(client, || post(&config), on_retry).await;
-    let res = match first {
-        Ok(v) => v,
-        Err(e) if config.get("thinkingConfig").is_some() && e.to_lowercase().contains("thinking") => {
-            // That model doesn't accept the thinking setting — retry without it.
-            if let Some(o) = config.as_object_mut() {
-                o.remove("thinkingConfig");
-            }
-            send_retrying(client, || post(&config), on_retry).await?
+    let mut res = send_retrying(client, || post(&config), on_retry).await;
+    for _ in 0..2 {
+        let Err(e) = &res else { break };
+        let Some(key) = rejected_option(&config, e) else { break };
+        // That model doesn't accept this setting — retry without it.
+        if let Some(o) = config.as_object_mut() {
+            o.remove(key);
         }
-        Err(e) => return Err(e),
-    };
-    parse_answer(&res)
+        res = send_retrying(client, || post(&config), on_retry).await;
+    }
+    parse_answer(&res?)
+}
+
+/// The Settings → AI "Image detail" choice. High sends nothing, so Gemini uses its own default (what older versions did).
+fn media_resolution_for(detail: &str) -> Option<&'static str> {
+    match detail {
+        "medium" => Some("MEDIA_RESOLUTION_MEDIUM"),
+        "low" => Some("MEDIA_RESOLUTION_LOW"),
+        _ => None,
+    }
+}
+
+/// The optional setting a model complained about, if the error names one we sent.
+fn rejected_option(config: &Value, error: &str) -> Option<&'static str> {
+    let e = error.to_lowercase();
+    [("thinkingConfig", "thinking"), ("mediaResolution", "resolution")]
+        .into_iter()
+        .find(|(key, word)| config.get(*key).is_some() && e.contains(word))
+        .map(|(key, _)| key)
 }
 
 pub fn parse_answer(res: &Value) -> Result<ScanResult, String> {
@@ -321,5 +341,17 @@ mod tests {
         assert_eq!(natural_cmp("gemini-3.10", "gemini-3.9"), std::cmp::Ordering::Greater);
         assert!(thinking_for("gemini-3.5-flash-lite").is_some());
         assert!(thinking_for("gemini-1.5-pro").is_none());
+    }
+
+    #[test]
+    fn image_detail_and_rejected_options() {
+        assert_eq!(media_resolution_for("medium"), Some("MEDIA_RESOLUTION_MEDIUM"));
+        assert_eq!(media_resolution_for("low"), Some("MEDIA_RESOLUTION_LOW"));
+        assert_eq!(media_resolution_for("high"), None);
+        let cfg = json!({ "thinkingConfig": {}, "mediaResolution": "MEDIA_RESOLUTION_LOW" });
+        assert_eq!(rejected_option(&cfg, "Media resolution is not supported"), Some("mediaResolution"));
+        assert_eq!(rejected_option(&cfg, "Thinking level is not supported"), Some("thinkingConfig"));
+        assert_eq!(rejected_option(&json!({}), "media resolution"), None);
+        assert_eq!(rejected_option(&cfg, "quota exceeded"), None);
     }
 }

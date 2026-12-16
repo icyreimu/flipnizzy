@@ -61,6 +61,7 @@ class SettingsStore(context: Context) {
         fun f(k: String, v: Double) = prefs.getFloat(k, v.toFloat()).toDouble()
         return Settings(
             model = s("model", d.model),
+            imageDetail = s("imageDetail", d.imageDetail),
             theme = s("theme", d.theme),
             dynamicColor = b("dynamicColor", d.dynamicColor),
             newScanMode = s("newScanMode", d.newScanMode),
@@ -89,6 +90,7 @@ class SettingsStore(context: Context) {
 
     private fun write(x: Settings) = prefs.edit {
         putString("model", x.model)
+        putString("imageDetail", x.imageDetail)
         putString("theme", x.theme)
         putBoolean("dynamicColor", x.dynamicColor)
         putString("newScanMode", x.newScanMode)

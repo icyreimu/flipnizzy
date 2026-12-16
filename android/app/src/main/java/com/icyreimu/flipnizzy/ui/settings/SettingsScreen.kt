@@ -119,6 +119,15 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
                     onLoad = vm::loadModels,
                 )
             }
+            item {
+                ChoiceRow(
+                    title = "Image detail",
+                    subtitle = "Medium uses about half the tokens per scan and can be quicker, but may miss small text on game spines.",
+                    options = listOf("high" to "High", "medium" to "Medium", "low" to "Low"),
+                    selected = s.imageDetail,
+                    onSelect = { v -> set { it.copy(imageDetail = v) } },
+                )
+            }
 
             // ── Scanning ──
             item { SectionLabel("Scanning") }

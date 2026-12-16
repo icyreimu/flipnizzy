@@ -38,13 +38,14 @@ class GeminiClient(private val http: OkHttpClient, private val prompt: String, p
      * [onRetry] runs before each automatic retry while Gemini is busy (attempt 2, 3, 4), so the
      * screen can say what's happening.
      */
-    suspend fun identifyGames(apiKey: String, model: String, jpeg: ByteArray, onRetry: (attempt: Int) -> Unit = {}): ScanResult {
+    suspend fun identifyGames(apiKey: String, model: String, detail: String, jpeg: ByteArray, onRetry: (attempt: Int) -> Unit = {}): ScanResult {
         if (apiKey.isBlank()) throw GeminiException("No Gemini API key set. Add one in Settings → AI.")
         val b64 = Base64.getEncoder().encodeToString(jpeg)
         val config = JSONObject()
             .put("responseMimeType", "application/json")
             .put("responseSchema", schema())
         thinkingFor(model)?.let { config.put("thinkingConfig", it) }
+        mediaResolutionFor(detail)?.let { config.put("mediaResolution", it) }
         if (Regex("""gemini-(1|2)\.""", RegexOption.IGNORE_CASE).containsMatchIn(model)) {
             config.put("temperature", 0) // Gemini 3+ is tuned for the default temperature
         }
@@ -66,14 +67,33 @@ class GeminiClient(private val http: OkHttpClient, private val prompt: String, p
             .put("generationConfig", cfg)
 
         val url = "$base/models/${model.trim()}:generateContent"
-        val res = try {
-            postRetrying(url, apiKey, body(config), onRetry)
-        } catch (e: GeminiException) {
-            if (!config.has("thinkingConfig") || !Regex("thinking", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())) throw e
-            config.remove("thinkingConfig") // model doesn't accept that thinking setting — retry without it
-            postRetrying(url, apiKey, body(config), onRetry)
+        var res: JSONObject? = null
+        for (attempt in 0..2) {
+            try {
+                res = postRetrying(url, apiKey, body(config), onRetry)
+                break
+            } catch (e: GeminiException) {
+                val key = rejectedOption(config, e.message.orEmpty())
+                if (key == null || attempt == 2) throw e
+                config.remove(key) // that model doesn't accept this setting — retry without it
+            }
         }
-        return parseAnswer(res)
+        return parseAnswer(res!!)
+    }
+
+    /** The Settings → AI "Image detail" choice. High sends nothing, so Gemini uses its own default (what older versions did). */
+    internal fun mediaResolutionFor(detail: String): String? = when (detail) {
+        "medium" -> "MEDIA_RESOLUTION_MEDIUM"
+        "low" -> "MEDIA_RESOLUTION_LOW"
+        else -> null
+    }
+
+    /** The optional setting a model complained about, if the error names one we sent. */
+    internal fun rejectedOption(config: JSONObject, error: String): String? {
+        val e = error.lowercase()
+        return listOf("thinkingConfig" to "thinking", "mediaResolution" to "resolution")
+            .firstOrNull { (key, word) -> config.has(key) && word in e }
+            ?.first
     }
 
     suspend fun listModels(apiKey: String): List<Pair<String, String>> {
