@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -57,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +89,8 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     fun set(f: (Settings) -> Settings) = vm.updateSettings(f)
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var advancedOpen by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -110,16 +115,6 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
                 )
             }
             item {
-                ModelField(
-                    model = s.model,
-                    loading = models.loading,
-                    error = models.error,
-                    options = models.list,
-                    onModel = { m -> set { it.copy(model = m) } },
-                    onLoad = vm::loadModels,
-                )
-            }
-            item {
                 ChoiceRow(
                     title = "Image detail",
                     subtitle = "Low is the quickest and cheapest, and works well for most photos. For busy photos with lots of small spines, like a full shelf or a big pile, Medium or High is less likely to miss a game or misread a title.",
@@ -134,15 +129,69 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
             item {
                 ChoiceRow(
                     title = "New photo",
-                    subtitle = "Replace starts a fresh bundle; Add puts the games into the current one. You can switch on the camera screen too.",
+                    subtitle = "Replace starts a fresh bundle; Add puts the games into the current one.",
                     options = listOf("replace" to "Replace", "append" to "Add"),
                     selected = s.newScanMode,
                     onSelect = { v -> set { it.copy(newScanMode = v) } },
                 )
             }
-            item { ToggleRow("Fill in the bundle price", "Reads the asking price from a listing when it's visible.", s.autoFillPrice) { v -> set { it.copy(autoFillPrice = v) } } }
-            item { ToggleRow("Keep scan history", "Saves priced bundles so you can reopen them later.", s.saveHistory) { v -> set { it.copy(saveHistory = v) } } }
-            item { ToggleRow("Haptics", "A little buzz when you take a photo.", s.haptics) { v -> set { it.copy(haptics = v) } } }
+            item { ToggleRow("Fill in the bundle price", "Reads the asking price from a listing.", s.autoFillPrice) { v -> set { it.copy(autoFillPrice = v) } } }
+            item { ToggleRow("Keep scan history", null, s.saveHistory) { v -> set { it.copy(saveHistory = v) } } }
+            item { ToggleRow("Haptics", null, s.haptics) { v -> set { it.copy(haptics = v) } } }
+
+            // ── Profit ──
+            item { SectionLabel("Profit") }
+            item { NumberRow("Target profit (£)", "A \"Good flip\" beats this. Also sets the max offer.", s.targetProfit) { v -> set { it.copy(targetProfit = v) } } }
+            item { NumberRow("Your selling fees (%)", "Taken off eBay prices.", s.ebayFeePct) { v -> set { it.copy(ebayFeePct = v) } } }
+            item { NumberRow("Your postage per game (£)", "Taken off eBay prices.", s.ebayPostageCost) { v -> set { it.copy(ebayPostageCost = v) } } }
+
+            // ── eBay ──
+            item { SectionLabel("eBay sold prices") }
+            item { NumberRow("Sales to use", "Recent sold listings shown and averaged (1–10).", s.ebayCount.toDouble(), decimals = false) { v -> set { it.copy(ebayCount = v.toInt()) } } }
+            item {
+                ChoiceRow(
+                    title = "Price figure",
+                    subtitle = "Median ignores one-off weird sales; average doesn't.",
+                    options = listOf("median" to "Median", "mean" to "Average"),
+                    selected = s.ebayStat,
+                    onSelect = { v -> set { it.copy(ebayStat = v) } },
+                )
+            }
+            item {
+                val on = listOf(s.ebayUkOnly, s.ebayUsedOnly, s.ebayCategoryOnly, s.ebayExcludeBundles, s.ebayExcludeMulti, s.ebayIncludePostage).count { it }
+                ExpandRow("Filters", "$on of 6 on", filtersOpen) { filtersOpen = !filtersOpen }
+            }
+            if (filtersOpen) {
+                item { ToggleRow("UK sellers only", null, s.ebayUkOnly) { v -> set { it.copy(ebayUkOnly = v) } } }
+                item { ToggleRow("Used condition only", null, s.ebayUsedOnly) { v -> set { it.copy(ebayUsedOnly = v) } } }
+                item { ToggleRow("Video Games category only", "Leaves out guides, empty cases and accessories.", s.ebayCategoryOnly) { v -> set { it.copy(ebayCategoryOnly = v) } } }
+                item { ToggleRow("Ignore bundles & job lots", null, s.ebayExcludeBundles) { v -> set { it.copy(ebayExcludeBundles = v) } } }
+                item {
+                    ToggleRow(
+                        "Ignore \"choose your game\" listings",
+                        "Multi-game listings where the buyer picks a title, and price ranges like £2 to £25.",
+                        s.ebayExcludeMulti,
+                    ) { v -> set { it.copy(ebayExcludeMulti = v) } }
+                }
+                item { ToggleRow("Add buyer postage to sold prices", null, s.ebayIncludePostage) { v -> set { it.copy(ebayIncludePostage = v) } } }
+            }
+
+            // ── Lookups ──
+            item { SectionLabel("Lookups") }
+            item {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text(
+                        "eBay only shows sold prices when you're signed in, so sign in once. If a site asks for a human check, tap Solve on that game.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.openBrowser("https://signin.ebay.co.uk/") }) { Text("Sign in to eBay") }
+                        FilledTonalButton(onClick = { vm.openBrowser("https://uk.webuy.com/") }) { Text("Open CeX") }
+                    }
+                }
+            }
 
             // ── Appearance ──
             item { SectionLabel("Appearance") }
@@ -156,63 +205,34 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
                 )
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                item { ToggleRow("Wallpaper colours", "Use Material You colours instead of Flipnizzy violet.", s.dynamicColor) { v -> set { it.copy(dynamicColor = v) } } }
+                item { ToggleRow("Wallpaper colours", "Material You instead of Flipnizzy violet.", s.dynamicColor) { v -> set { it.copy(dynamicColor = v) } } }
             }
 
-            // ── eBay ──
-            item { SectionLabel("eBay sold listings") }
-            item { NumberRow("Sales to use", "Most recent sold listings shown and averaged (1–10).", s.ebayCount.toDouble(), decimals = false) { v -> set { it.copy(ebayCount = v.toInt()) } } }
-            item {
-                ChoiceRow(
-                    title = "Price figure",
-                    subtitle = "Median ignores one-off weird sales; average doesn't.",
-                    options = listOf("median" to "Median", "mean" to "Average"),
-                    selected = s.ebayStat,
-                    onSelect = { v -> set { it.copy(ebayStat = v) } },
-                )
-            }
-            item { ToggleRow("UK sellers only", null, s.ebayUkOnly) { v -> set { it.copy(ebayUkOnly = v) } } }
-            item { ToggleRow("Used condition only", null, s.ebayUsedOnly) { v -> set { it.copy(ebayUsedOnly = v) } } }
-            item { ToggleRow("Video Games category only", "Filters out guides, empty cases and accessories.", s.ebayCategoryOnly) { v -> set { it.copy(ebayCategoryOnly = v) } } }
-            item { ToggleRow("Ignore bundles & job lots", null, s.ebayExcludeBundles) { v -> set { it.copy(ebayExcludeBundles = v) } } }
-            item {
-                ToggleRow(
-                    "Ignore \"choose your game\" listings",
-                    "Skips multi-game listings where the buyer picks a title, and price ranges like £2 to £25.",
-                    s.ebayExcludeMulti,
-                ) { v -> set { it.copy(ebayExcludeMulti = v) } }
-            }
-            item { ToggleRow("Add buyer postage to sold prices", null, s.ebayIncludePostage) { v -> set { it.copy(ebayIncludePostage = v) } } }
-            item {
-                ToggleRow(
-                    "eBay fast mode",
-                    "Skips images on eBay pages so they load quicker. Turn it off if eBay starts showing bot checks.",
-                    s.ebayFastMode,
-                ) { v -> set { it.copy(ebayFastMode = v) } }
+            // ── Updates ──
+            item { SectionLabel("Updates") }
+            item { UpdateCard(update, onCheck = vm::checkForUpdate, onInstall = vm::installUpdate, onOpenReleases = { quietly { uri.openUri(Updater.RELEASES_URL) } }) }
+            if (update.supported) {
+                item { ToggleRow("Check for updates automatically", "When the app opens.", s.autoUpdate) { v -> set { it.copy(autoUpdate = v) } } }
             }
 
-            // ── Profit ──
-            item { SectionLabel("Profit") }
-            item { NumberRow("Target profit (£)", "A bundle is a \"Good flip\" when the best route beats this. Also sets the max offer.", s.targetProfit) { v -> set { it.copy(targetProfit = v) } } }
-            item { NumberRow("Your selling fees (%)", "Taken off eBay prices for the net figure and profit.", s.ebayFeePct) { v -> set { it.copy(ebayFeePct = v) } } }
-            item { NumberRow("Your postage per game (£)", "Also taken off the net eBay figure.", s.ebayPostageCost) { v -> set { it.copy(ebayPostageCost = v) } } }
-
-            // ── Browser ──
-            item { SectionLabel("Lookups") }
-            item {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(
-                        "CeX and eBay are read with a hidden built-in browser. Log in to eBay once so it doesn't block lookups; if a site asks for a human check, tap Solve on that game.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // ── Advanced ──
+            item { SectionLabel("Advanced") }
+            item { ExpandRow(if (advancedOpen) "Hide advanced settings" else "Show advanced settings", "Gemini model, lookup speed, price cache, sign-outs", advancedOpen) { advancedOpen = !advancedOpen } }
+            if (advancedOpen) {
+                item {
+                    ModelField(
+                        model = s.model,
+                        loading = models.loading,
+                        error = models.error,
+                        options = models.list,
+                        onModel = { m -> set { it.copy(model = m) } },
+                        onLoad = vm::loadModels,
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { vm.openBrowser("https://signin.ebay.co.uk/") }) { Text("Log in to eBay") }
-                        FilledTonalButton(onClick = { vm.openBrowser("https://uk.webuy.com/") }) { Text("Open CeX") }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                }
+                item { NumberRow("Games looked up at once", "Higher is faster but more likely to trigger bot checks (1–4).", s.concurrency.toDouble(), decimals = false) { v -> set { it.copy(concurrency = v.toInt()) } } }
+                item { NumberRow("Reuse prices for (minutes)", "Rescanning the same game within this time is instant. 0 = off.", s.cacheMinutes.toDouble(), decimals = false) { v -> set { it.copy(cacheMinutes = v.toInt()) } } }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                         OutlinedButton(onClick = { vm.clearCache() }) { Text("Clear price cache") }
                         OutlinedButton(onClick = {
                             CookieManager.getInstance().removeAllCookies(null)
@@ -221,36 +241,14 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
                     }
                 }
             }
-            item {
-                ToggleRow(
-                    "Request desktop CeX pages",
-                    "Loads the same CeX pages the desktop app reads. On phones this triggers more bot checks, so it's off by default. (eBay always uses the phone site.)",
-                    s.desktopSite,
-                ) { v -> set { it.copy(desktopSite = v) } }
-            }
-            item { NumberRow("Games looked up at once", "Higher is faster but more likely to trigger bot checks (1–4).", s.concurrency.toDouble(), decimals = false) { v -> set { it.copy(concurrency = v.toInt()) } } }
-            item { NumberRow("Reuse prices for (minutes)", "Rescanning the same game within this time is instant. 0 = off.", s.cacheMinutes.toDouble(), decimals = false) { v -> set { it.copy(cacheMinutes = v.toInt()) } } }
 
-            // ── Updates ──
-            item { SectionLabel("Updates") }
-            item { UpdateCard(update, onCheck = vm::checkForUpdate, onInstall = vm::installUpdate, onOpenReleases = { quietly { uri.openUri(Updater.RELEASES_URL) } }) }
-            if (update.supported) {
-                item { ToggleRow("Check for updates automatically", "Looks for a new version on GitHub when the app opens.", s.autoUpdate) { v -> set { it.copy(autoUpdate = v) } } }
-            }
-
-            // ── Help ──
-            item { SectionLabel("Help") }
+            // ── Help & about ──
+            item { SectionLabel("Help & about") }
             item {
                 LinkRow("Report a problem", "Send what happened, a screenshot and the activity log. It opens on GitHub ready to submit.") { onReport("bug") }
             }
             item { LinkRow("Suggest something", "Ideas are welcome too.") { onReport("idea") } }
-
-            // ── Flipnizzy for Windows ──
-            item { SectionLabel("On your PC") }
             item { WindowsCard() }
-
-            // ── About ──
-            item { SectionLabel("About") }
             item {
                 val version = BuildConfig.VERSION_NAME
                 ListItem(
@@ -468,6 +466,19 @@ private fun WindowsCard() {
             }
         }
     }
+}
+
+/** A row that shows or hides the settings under it. */
+@Composable
+private fun ExpandRow(title: String, summary: String, open: Boolean, onToggle: () -> Unit) {
+    ListItem(
+        supportingContent = { Text(summary) },
+        trailingContent = { Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Hide" else "Show") },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 4.dp),
+    ) { Text(title) }
 }
 
 @Composable

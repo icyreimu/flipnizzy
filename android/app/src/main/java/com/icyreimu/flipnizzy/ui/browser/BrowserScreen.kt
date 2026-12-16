@@ -56,7 +56,7 @@ fun BrowserScreen(vm: MainViewModel, startUrl: String, watch: Boolean, onClose: 
 
     val web = remember {
         WebView(context).apply {
-            vm.scraper.configureFor(this, startUrl)
+            vm.scraper.configure(this)
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     vm.scraper.upgradeToHttps(view, request)

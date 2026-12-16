@@ -76,31 +76,20 @@ class WebScraper(private val app: Context, private val log: (level: String, text
     private val defaultUa: String by lazy { runCatching { WebSettings.getDefaultUserAgent(app) }.getOrDefault("") }
 
     /**
-     * CeX: desktop Chrome UA (the pages the desktop app parsed) unless "Request desktop CeX pages" is off.
-     * eBay: always the phone's real, unmodified WebView identity. eBay compares the user agent with the
-     * browser's other signals and serves "Something went wrong on our end" when they don't match.
+     * Used for the scraper's tabs and the in-app browser alike, so logins and clearances carry over.
+     * Both sites get the phone's real, unmodified WebView identity. eBay compares the user agent with the
+     * browser's other signals and serves "Something went wrong on our end" when they don't match, and
+     * CeX's phone site trips fewer bot checks than its desktop pages.
      */
-    fun userAgent(kind: Kind): String {
-        if (kind == Kind.EBAY || !settings.desktopSite) return defaultUa
-        val major = Regex("""Chrome/(\d+)""").find(defaultUa)?.groupValues?.get(1) ?: "140"
-        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
-    }
-
-    /** For the in-app browser: same identity as the scraper uses for that site, so logins and clearances carry over. */
-    fun configureFor(web: WebView, url: String) =
-        configure(web, if ("webuy.com" in url) Kind.CEX else Kind.EBAY)
-
     @SuppressLint("SetJavaScriptEnabled")
-    fun configure(web: WebView, kind: Kind, blockImages: Boolean = false) {
+    fun configure(web: WebView) {
         with(web.settings) {
             javaScriptEnabled = true
             domStorageEnabled = true
-            loadsImagesAutomatically = !blockImages
-            blockNetworkImage = blockImages
             mediaPlaybackRequiresUserGesture = true
             useWideViewPort = true
             loadWithOverviewMode = true
-            userAgentString = userAgent(kind)
+            userAgentString = defaultUa
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
@@ -121,7 +110,7 @@ class WebScraper(private val app: Context, private val log: (level: String, text
 
     private fun createTab(kind: Kind): Tab {
         val web = WebView(app)
-        configure(web, kind, blockImages = kind == Kind.EBAY && settings.ebayFastMode)
+        configure(web)
         web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         web.isFocusable = false
         web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -193,7 +182,7 @@ class WebScraper(private val app: Context, private val log: (level: String, text
         }
     }
 
-    /** Settings that change how pages load (fast mode, desktop site) apply to fresh tabs. */
+    /** Closes the open tabs (busy ones once they finish), so the next lookups start fresh. */
     suspend fun resetTabs() = withContext(Dispatchers.Main) {
         for (tab in tabs.values.flatten()) {
             tab.retired = true

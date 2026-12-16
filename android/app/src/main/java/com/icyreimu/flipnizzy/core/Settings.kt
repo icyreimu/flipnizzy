@@ -24,10 +24,7 @@ data class Settings(
     val ebayIncludePostage: Boolean = false,
     val ebayFeePct: Double = 0.0,
     val ebayPostageCost: Double = 0.0,
-    val ebayFastMode: Boolean = false,
     val targetProfit: Double = 5.0,
-    /** Desktop CeX pages trip Cloudflare more often on phones, so the phone site is the default. */
-    val desktopSite: Boolean = false,
     /** Check GitHub for a new version when the app opens. */
     val autoUpdate: Boolean = true,
 ) {

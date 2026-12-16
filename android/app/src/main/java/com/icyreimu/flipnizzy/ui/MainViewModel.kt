@@ -135,7 +135,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     cexSem = Semaphore(s.concurrency)
                     ebaySem = Semaphore(s.concurrency)
                 }
-                if (s.ebayFastMode != prev.ebayFastMode || s.desktopSite != prev.desktopSite) c.scraper.resetTabs()
                 prev = s
             }
         }

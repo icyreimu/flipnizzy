@@ -81,9 +81,7 @@ class SettingsStore(context: Context) {
             ebayIncludePostage = b("ebayIncludePostage", d.ebayIncludePostage),
             ebayFeePct = f("ebayFeePct", d.ebayFeePct),
             ebayPostageCost = f("ebayPostageCost", d.ebayPostageCost),
-            ebayFastMode = b("ebayFastMode", d.ebayFastMode),
             targetProfit = f("targetProfit", d.targetProfit),
-            desktopSite = b("desktopSite", d.desktopSite),
             autoUpdate = b("autoUpdate", d.autoUpdate),
         ).sanitized()
     }
@@ -110,9 +108,9 @@ class SettingsStore(context: Context) {
         putBoolean("ebayIncludePostage", x.ebayIncludePostage)
         putFloat("ebayFeePct", x.ebayFeePct.toFloat())
         putFloat("ebayPostageCost", x.ebayPostageCost.toFloat())
-        putBoolean("ebayFastMode", x.ebayFastMode)
+        remove("ebayFastMode") // removed in 3.0.3
         putFloat("targetProfit", x.targetProfit.toFloat())
-        putBoolean("desktopSite", x.desktopSite)
+        remove("desktopSite") // removed in 3.0.3
         putBoolean("autoUpdate", x.autoUpdate)
     }
 }

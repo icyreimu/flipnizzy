@@ -141,28 +141,28 @@
               <button type="button" class="link" data-open="https://aistudio.google.com/apikey">Get a key from Google AI Studio →</button></div>
             <div class="field"><div><label>Gemini API key</label><small>Stored encrypted on this computer.</small></div>
               <div class="inline"><input type="password" id="s-apikey" class="wide" spellcheck="false"><button type="button" class="ib" id="s-reveal" data-icon="eye" title="Show or hide"></button></div></div>
+            <div class="field"><div><label>Image detail</label><small>Low is the quickest and cheapest, and works well for most photos. For busy photos with lots of small spines, like a full shelf or a big pile, Medium or High is less likely to miss a game or misread a title.</small></div>
+              <select data-key="imageDetail"><option value="low">Low (default)</option><option value="medium">Medium</option><option value="high">High</option></select></div>
             <div class="field"><div><label>Model</label><small id="models-status">gemini-3.5-flash-lite is fast and cheap.</small></div>
               <div class="inline"><input id="s-model" data-key="model" list="model-options" class="wide" spellcheck="false"><button type="button" class="btn" id="s-load-models">Load list</button></div></div>
             <datalist id="model-options"></datalist>
-            <div class="field"><div><label>Image detail</label><small>Low is the quickest and cheapest, and works well for most photos. For busy photos with lots of small spines, like a full shelf or a big pile, Medium or High is less likely to miss a game or misread a title.</small></div>
-              <select data-key="imageDetail"><option value="low">Low (default)</option><option value="medium">Medium</option><option value="high">High</option></select></div>
           </section>
 
           <section class="pane" data-pane="ebay">
-            <h3>Sold listings</h3>
-            <div class="field"><div><label>Sales to use</label><small>Most recent sold listings shown and averaged (1–10).</small></div><input type="number" min="1" max="10" data-key="ebayCount"></div>
+            <h3>Profit</h3>
+            <div class="field"><div><label>Target profit (£)</label><small>A "Good flip" beats this. Also sets the max offer.</small></div><input type="number" min="0" step="0.5" data-key="targetProfit"></div>
+            <div class="field"><div><label>Your selling fees (%)</label><small>Taken off eBay prices.</small></div><input type="number" min="0" max="60" step="0.1" data-key="ebayFeePct"></div>
+            <div class="field"><div><label>Your postage per game (£)</label><small>Taken off eBay prices.</small></div><input type="number" min="0" max="50" step="0.01" data-key="ebayPostageCost"></div>
+            <h3>eBay sold prices</h3>
+            <div class="field"><div><label>Sales to use</label><small>Recent sold listings shown and averaged (1–10).</small></div><input type="number" min="1" max="10" data-key="ebayCount"></div>
             <div class="field"><div><label>Price figure</label><small>Median ignores one-off weird sales; average doesn't.</small></div>
               <select data-key="ebayStat"><option value="median">Median</option><option value="mean">Average</option></select></div>
             <label class="field toggle"><div><span class="name">UK sellers only</span></div><input type="checkbox" data-key="ebayUkOnly"><span class="sw"></span></label>
             <label class="field toggle"><div><span class="name">Used condition only</span></div><input type="checkbox" data-key="ebayUsedOnly"><span class="sw"></span></label>
-            <label class="field toggle"><div><span class="name">Video Games category only</span><small>Filters out guides, empty cases and accessories.</small></div><input type="checkbox" data-key="ebayCategoryOnly"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Video Games category only</span><small>Leaves out guides, empty cases and accessories.</small></div><input type="checkbox" data-key="ebayCategoryOnly"><span class="sw"></span></label>
             <label class="field toggle"><div><span class="name">Ignore bundles &amp; job lots</span></div><input type="checkbox" data-key="ebayExcludeBundles"><span class="sw"></span></label>
-            <label class="field toggle"><div><span class="name">Ignore "choose your game" listings</span><small>Skips multi-game listings where the buyer picks a title, and price ranges like £2 to £25.</small></div><input type="checkbox" data-key="ebayExcludeMulti"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Ignore "choose your game" listings</span><small>Multi-game listings where the buyer picks a title, and price ranges like £2 to £25.</small></div><input type="checkbox" data-key="ebayExcludeMulti"><span class="sw"></span></label>
             <label class="field toggle"><div><span class="name">Add buyer postage to sold prices</span></div><input type="checkbox" data-key="ebayIncludePostage"><span class="sw"></span></label>
-            <h3>Profit</h3>
-            <div class="field"><div><label>Target profit (£)</label><small>A bundle is a "Good flip" when the best route beats this. Also sets the max offer.</small></div><input type="number" min="0" step="0.5" data-key="targetProfit"></div>
-            <div class="field"><div><label>Your selling fees (%)</label><small>Taken off eBay prices for the "net" figure and profit.</small></div><input type="number" min="0" max="60" step="0.1" data-key="ebayFeePct"></div>
-            <div class="field"><div><label>Your postage cost per game (£)</label><small>Also taken off the net eBay figure.</small></div><input type="number" min="0" max="50" step="0.01" data-key="ebayPostageCost"></div>
           </section>
 
           <section class="pane" data-pane="browser">
