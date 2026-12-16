@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v3.0.1 (matching VERSION) to build both apps and publish one GitHub release with:
-#   Flipnizzy_x.y.z_x64-setup.exe (+ .sig)  the Windows installer, also used by the desktop auto-updater
+#   Flipnizzy_x.y.z_x64-setup.exe           the Windows installer, also used by the desktop auto-updater
 #   latest.json                              what installed desktop apps check for updates
 #   Flipnizzy-x.y.z.apk                      the Android app, also used by its in-app updater
 # The release stays a draft until every part has uploaded, so apps never see a half-finished one.
@@ -116,7 +116,9 @@ jobs:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           tagName: ${{ needs.prepare.outputs.tag }}
           updaterJsonPreferNsis: true
-          # Signed updater files (.sig + latest.json) only for releases; local builds skip them.
+          # The signature is already inside latest.json, so the separate .sig file isn't uploaded.
+          uploadUpdaterSignatures: false
+          # The updater signature and latest.json are only made for releases; local builds skip them.
           args: --config src-tauri/tauri.release.conf.json
 
   android:
