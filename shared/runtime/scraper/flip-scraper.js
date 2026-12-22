@@ -374,12 +374,12 @@
    * Is this a bot check? Cloudflare's newer pages don't always say "Just a moment", so look for its
    * markers too (challenge form, Turnstile widget, the challenge script's settings object).
    */
-  const CHECK_WORDS = /just a moment|attention required|verify(ing)? (that )?you('|’)?re (a )?human|verify you are human|checking your browser|performing security verification|pardon our interruption/i;
+  const CHECK_WORDS = /just a moment|attention required|verify(ing)? (that )?you('|’| a)?re (a )?human|checking your browser|performing security verification|pardon our interruption/i;
   function isBotCheck(getBodyText = () => txt(document.body)) {
     // Cheap checks first; the page text (layout work on a big page) only if they don't decide it.
     if (window._cf_chl_opt) return true;
     if (location.pathname.includes('/splashui/') || location.pathname.includes('/cdn-cgi/challenge-platform/')) return true;
-    if (document.querySelector('iframe[src*="captcha-delivery.com"], script[src*="captcha-delivery.com"]')) return true; // Vinted's (DataDome)
+    if (document.querySelector('iframe[src*="captcha-delivery.com"], script[src*="captcha-delivery.com"]')) return true; // DataDome
     if (document.querySelector(
       '#challenge-form, #challenge-running, #challenge-stage, #challenge-success-text, [name="cf-turnstile-response"], '
       + 'iframe[src*="challenges.cloudflare.com"], script[src*="/cdn-cgi/challenge-platform/"]',

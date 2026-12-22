@@ -40,6 +40,7 @@ const ROUTES = {
   'https://www.vinted.co.uk/catalog?search_text=Mario+Kart+8+Deluxe+Nintendo+Switch&catalog%5B%5D=3026': ['vinted-search.html'],
   'https://www.vinted.co.uk/catalog?search_text=Nothing': ['vinted-empty.html'],
   'https://www.vinted.co.uk/catalog?search_text=Blocked': ['vinted-challenge.html'],
+  'https://www.vinted.co.uk/catalog?search_text=Captcha': ['vinted-datadome.html'],
 };
 
 /** Navigate, then poll read() like the apps do. */
@@ -162,6 +163,7 @@ test('page readers on mock CeX, eBay and Vinted pages', { skip: !chromium && 'Pl
     assert.equal(empty.debug, undefined);
     assert.equal((await lookup(page, 'https://www.vinted.co.uk/catalog?search_text=Blocked', 'vinted', MK8)).status, 'challenge');
     assert.equal(JSON.parse(await page.evaluate(call('pageCheck()'))).status, 'challenge');
+    assert.equal((await lookup(page, 'https://www.vinted.co.uk/catalog?search_text=Captcha', 'vinted', MK8)).status, 'challenge');
   });
 
   await t.test('pages that define their own require/module still work', async () => {

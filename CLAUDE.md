@@ -33,7 +33,7 @@ Secrets (already set): `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_P
 
 - **eBay** only shows sold listings to signed-in users; it serves "Error Page | eBay" if the user agent looks wrong (Android uses the phone's real UA for eBay; desktop CeX uses a desktop UA).
 - **Price sources** (`sourceOrder`, `useEbay`, `useCex`, `useVinted`) set what's looked up and the order it's shown in, everywhere: cards, totals, copy, CSV. The rules are `sourceOrder()`/`sources()` in `pricing.js`, mirrored in `Settings.kt` and `settings.rs` and checked against the golden file.
-- **Vinted** has no sold prices, only what's for sale now. So it's never a "best route" and never counts towards the max offer. It uses DataDome bot checks: two lookups at a time at most, and the person does any check themselves.
+- **Vinted** has no sold prices, only what's for sale now. So it's never a "best route" and never counts towards the max offer. It shows a Cloudflare "verify you are human" page (seen 22 Dec 2026): two lookups at a time at most, and the person does any check themselves. The card layout the reader expects comes from public examples, not from a page we loaded.
 - **CeX/Cloudflare** checks rarely clear in a hidden page. Both apps open the check in a visible browser, watch it with `FlipScraper.pageCheck()`, close it when it's clear and retry the waiting lookups. While a check is waiting, other lookups for that site fail fast.
 - **Gemini 503 "high demand"** is Google shedding load. Both apps retry 500/502/503/504 three times (1 s, 2.5 s, 5 s) before showing an error.
 - Android: `URLEncoder.encode(s, Charset)` needs API 33 (minSdk is 28, so use the `"UTF-8"` overload). Compose BOM 2026.12 needs compileSdk 37.1+.
