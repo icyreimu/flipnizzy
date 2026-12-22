@@ -518,7 +518,7 @@ private fun VerdictCard(
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    val asking = !priced && totals.vinted > 0 // only Vinted has prices, and those aren't sales
+                    val asking = settings.sources == listOf(PartKind.VINTED) && totals.vinted > 0 // Vinted alone: no sales to go on
                     val headline = when {
                         asking -> "Asking ${gbp(totals.vinted)}"
                         !priced -> "Waiting for prices"
