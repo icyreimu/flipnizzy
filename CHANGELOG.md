@@ -2,6 +2,13 @@
 
 Both apps share one version number. Each `## x.y.z` section below becomes that version's GitHub release text.
 
+## 3.0.4
+
+- **Choose your price sources.** Settings has a new Price sources list: switch eBay, CeX and Vinted on or off, and drag them into the order you want. Game cards, totals, copied text and spreadsheets all follow it. On Windows it's in Settings → Prices & profit.
+- **eBay prices now come first**, unless you change the order.
+- **New: Vinted prices.** Off to start with, so switch it on in Price sources to try it. Vinted doesn't show what things sold for, so these are what sellers are asking right now. They're marked "asking" and never count towards the best route or max offer. If Vinted wants to check you're human, press **Solve** on the game.
+- Switching a source on looks up the games already on screen.
+
 ## 3.0.3
 
 - **Image detail now starts on Low**, which is quicker and cheaper and works well for most photos. If you're updating from 3.0.2, your current level is kept: switch to Low in Settings → AI to try it. For busy photos with lots of small spines, like a full shelf or a big pile, Medium or High is less likely to miss a game.
