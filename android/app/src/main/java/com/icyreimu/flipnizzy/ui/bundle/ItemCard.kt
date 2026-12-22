@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.icyreimu.flipnizzy.core.CexResult
 import com.icyreimu.flipnizzy.core.Condition
 import com.icyreimu.flipnizzy.core.GameItem
 import com.icyreimu.flipnizzy.core.Part
@@ -64,7 +66,7 @@ import com.icyreimu.flipnizzy.ui.common.PriceChip
 import com.icyreimu.flipnizzy.ui.common.Skeleton
 import com.icyreimu.flipnizzy.ui.theme.Flip
 
-/** One game: what the AI read, its CeX prices and its recent eBay sales. Port of cardHTML() in renderer/app.js. */
+/** One game: what the AI read, and its prices on each site you use. Port of cardHTML() in renderer/app.js. */
 @Composable
 fun ItemCard(
     item: GameItem,
@@ -98,7 +100,11 @@ fun ItemCard(
                         .size(64.dp)
                         .clip(MaterialShapes.Cookie4Sided.toShape())
                         .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .clickable { open(cex?.url ?: MainViewModel.cexSearchUrl(item)) },
+                        .clickable {
+                            // The picture is CeX's, so it opens CeX unless you've switched that off.
+                            val kind = if (settings.useCex) PartKind.CEX else settings.sources.first()
+                            MainViewModel.siteUrl(item, kind)?.let(open)
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -146,73 +152,21 @@ fun ItemCard(
 
             Spacer(Modifier.height(14.dp))
 
-            // ── CeX ──
-            PartRow(label = "CeX", color = flip.cex) {
-                when (val p = item.cex) {
-                    Part.Loading -> {
-                        Skeleton(76.dp)
-                        Skeleton(86.dp)
-                    }
-                    is Part.Failed -> ErrorRow(p, onRetry = { onRetry(PartKind.CEX) }, onSolve = onSolve)
-                    is Part.Ok -> {
-                        val c = p.data
-                        if (c == null) {
-                            Muted("Not found on CeX")
-                        } else {
-                            PriceChip("Cash", gbp(c.cash), flip.cex.copy(alpha = 0.16f), MaterialTheme.colorScheme.onSurface)
-                            PriceChip("Voucher", gbp(c.voucher), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
-                            if (c.sell > 0) PriceChip("CeX sells", gbp(c.sell), MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
+            // ── Prices, in your order ──
+            settings.sources.forEachIndexed { i, kind ->
+                if (i > 0) Spacer(Modifier.height(10.dp))
+                PartRow(label = kind.label, color = flip.source(kind)) {
+                    when (val p = item.part(kind)) {
+                        Part.Loading -> repeat(if (kind == PartKind.CEX) 2 else 3) { Skeleton(if (kind == PartKind.CEX) 80.dp else 54.dp) }
+                        Part.Off -> {
+                            Muted("Not looked up")
+                            TextButton(onClick = { onRetry(kind) }) { Text("Look up") }
                         }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // ── eBay ──
-            PartRow(label = "eBay", color = flip.ebay) {
-                when (val p = item.ebay) {
-                    Part.Loading -> {
-                        Skeleton(54.dp)
-                        Skeleton(54.dp)
-                        Skeleton(54.dp)
-                    }
-                    is Part.Failed -> ErrorRow(p, onRetry = { onRetry(PartKind.EBAY) }, onSolve = onSolve)
-                    is Part.Ok -> {
-                        val st = p.data?.let { Pricing.ebayStats(it.sales, settings) }
-                        val skipped = p.data?.skipped ?: 0
-                        if (st == null || st.sales.isEmpty()) {
-                            Muted("No recent sold listings" + if (skipped > 0) " · $skipped skipped" else "")
-                        } else {
-                            PriceChip(
-                                settings.statLabel.replaceFirstChar { it.uppercase() },
-                                gbp(st.value),
-                                flip.ebay.copy(alpha = 0.18f),
-                                MaterialTheme.colorScheme.onSurface,
-                            )
-                            st.sales.forEach { sale ->
-                                Surface(
-                                    onClick = { if (sale.link.isNotEmpty()) open(sale.link) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                ) {
-                                    Column(Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
-                                        Text(
-                                            gbp(sale.price) + if (sale.bestOffer) "*" else "",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        if (sale.date.isNotEmpty()) {
-                                            Text(
-                                                shortDate(sale.date),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (skipped > 0) Muted("$skipped skipped")
+                        is Part.Failed -> ErrorRow(p, onRetry = { onRetry(kind) }, onSolve = onSolve)
+                        is Part.Ok<*> -> when (kind) {
+                            PartKind.EBAY -> EbayPrices(item, settings, open)
+                            PartKind.CEX -> CexPrices(cex)
+                            PartKind.VINTED -> VintedPrices(item, settings, open)
                         }
                     }
                 }
@@ -220,21 +174,71 @@ fun ItemCard(
 
             // ── Actions ──
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { open(cex?.url ?: MainViewModel.cexSearchUrl(item)) }) {
-                    Text("CeX", color = flip.cex)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp), tint = flip.cex)
+                FlowRow(Modifier.weight(1f)) {
+                    for (kind in settings.sources) {
+                        val url = MainViewModel.siteUrl(item, kind)
+                        val tint = if (url != null) flip.source(kind) else MaterialTheme.colorScheme.outline
+                        TextButton(onClick = { url?.let(open) }, enabled = url != null, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text(kind.label, color = tint)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp), tint = tint)
+                        }
+                    }
                 }
-                val ebayUrl = item.ebay.dataOrNull()?.url
-                TextButton(onClick = { ebayUrl?.let { open(it) } }, enabled = ebayUrl != null) {
-                    Text("eBay", color = if (ebayUrl != null) flip.ebay else Color.Unspecified)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp), tint = if (ebayUrl != null) flip.ebay else MaterialTheme.colorScheme.outline)
-                }
-                Spacer(Modifier.weight(1f))
                 IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, "Fix the title and search again") }
                 IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, "Remove") }
             }
+        }
+    }
+}
+
+@Composable
+private fun CexPrices(c: CexResult?) {
+    val flip = Flip.colors
+    if (c == null) return Muted("Not found on CeX")
+    PriceChip("Cash", gbp(c.cash), flip.cex.copy(alpha = 0.16f), MaterialTheme.colorScheme.onSurface)
+    PriceChip("Voucher", gbp(c.voucher), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
+    if (c.sell > 0) PriceChip("CeX sells", gbp(c.sell), MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun EbayPrices(item: GameItem, settings: Settings, open: (String) -> Unit) {
+    val st = Pricing.ebayStats(item, settings)
+    val skipped = item.ebay.dataOrNull()?.skipped ?: 0
+    if (st == null || st.sales.isEmpty()) return Muted("No recent sold listings" + if (skipped > 0) " · $skipped skipped" else "")
+    PriceChip(
+        settings.statLabel.replaceFirstChar { it.uppercase() },
+        gbp(st.value),
+        Flip.colors.ebay.copy(alpha = 0.18f),
+        MaterialTheme.colorScheme.onSurface,
+    )
+    st.sales.forEach { sale ->
+        ListingChip(gbp(sale.price) + if (sale.bestOffer) "*" else "", if (sale.date.isEmpty()) "" else shortDate(sale.date)) {
+            if (sale.link.isNotEmpty()) open(sale.link)
+        }
+    }
+    if (skipped > 0) Muted("$skipped skipped")
+}
+
+/** The cheapest listings for sale now, and the middle asking price of all of them. Vinted has no sold prices. */
+@Composable
+private fun VintedPrices(item: GameItem, settings: Settings, open: (String) -> Unit) {
+    val st = Pricing.vintedStats(item, settings)
+    if (st == null || st.count == 0) return Muted("None for sale right now")
+    PriceChip("Asking", gbp(st.value), Flip.colors.vinted.copy(alpha = 0.18f), MaterialTheme.colorScheme.onSurface)
+    st.listings.forEach { listing ->
+        ListingChip(gbp(listing.price), listing.condition) { if (listing.link.isNotEmpty()) open(listing.link) }
+    }
+    Muted("${st.count} for sale")
+}
+
+/** One sale or listing: its price, a small note under it, and a tap opens it. */
+@Composable
+private fun ListingChip(price: String, note: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
+            Text(price, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -248,7 +252,7 @@ private fun PartRow(label: String, color: Color, content: @Composable () -> Unit
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Black,
             modifier = Modifier
-                .width(44.dp)
+                .width(52.dp)
                 .padding(top = 8.dp),
         )
         FlowRow(

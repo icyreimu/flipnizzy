@@ -21,6 +21,7 @@
   --blue: #60a5fa;
   --cex: #ff4d5e;
   --ebay: #5b8cff;
+  --vinted: #2dd4bf;
   --radius: 22px;
   --shadow: 0 16px 40px rgba(0, 0, 0, .45);
   --font: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
@@ -43,6 +44,7 @@
   --blue: #2563eb;
   --cex: #dc2626;
   --ebay: #2f5fe0;
+  --vinted: #0f766e;
   --shadow: 0 16px 40px rgba(15, 23, 42, .15);
 }
 
@@ -190,9 +192,10 @@ select option { background: var(--panel); color: var(--text); }
 .chip.warn { color: var(--red); background: color-mix(in srgb, var(--red) 13%, transparent); }
 
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 22px; }
-.src { width: 34px; flex: none; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.src { width: 46px; flex: none; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .src.cex { color: var(--cex); }
 .src.ebay { color: var(--ebay); }
+.src.vinted { color: var(--vinted); }
 .pchip {
   display: inline-flex; align-items: baseline; gap: 5px; height: 22px; padding: 2px 8px;
   border-radius: 6px; background: var(--panel-2); font-weight: 650; font-variant-numeric: tabular-nums;
@@ -230,6 +233,7 @@ select option { background: var(--panel); color: var(--text); }
 .pill .ic { width: 13px; height: 13px; opacity: .8; }
 .pill.cex { color: var(--cex); background: color-mix(in srgb, var(--cex) 14%, transparent); }
 .pill.ebay { color: var(--ebay); background: color-mix(in srgb, var(--ebay) 15%, transparent); }
+.pill.vinted { color: var(--vinted); background: color-mix(in srgb, var(--vinted) 15%, transparent); }
 .pill:hover { filter: brightness(1.2); }
 .pill:disabled { opacity: .35; pointer-events: none; }
 .ib {
@@ -287,6 +291,7 @@ kbd {
 .log-line.ai { border-color: var(--accent); }
 .log-line.cex { border-color: var(--cex); }
 .log-line.ebay { border-color: var(--ebay); }
+.log-line.vinted { border-color: var(--vinted); }
 .log-line.warn { border-color: var(--amber); color: var(--amber); }
 .log-line.error { border-color: var(--red); color: var(--red); }
 .link { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 600; }
@@ -295,6 +300,7 @@ kbd {
 .totals { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 16px; background: var(--bg-2); border-top: 1px solid var(--border); }
 .count { min-width: 84px; font-size: 12px; color: var(--muted); line-height: 1.35; }
 .count b { color: var(--text); font-size: 15px; }
+.tot-list { display: contents; }
 .total {
   position: relative; display: grid; gap: 1px; min-width: 150px; padding: 7px 14px;
   border-radius: 10px; background: var(--panel); border: 1px solid var(--border);
@@ -442,6 +448,7 @@ kbd {
 .h-meta { font-size: 12px; color: var(--muted); }
 .h-nums { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .pchip.ebay-t { color: var(--amber); }
+.pchip.vinted-t { color: var(--vinted); }
 .h-empty { padding: 50px 20px; text-align: center; color: var(--muted); }
 #settings-version b { color: var(--text); }
 
@@ -682,3 +689,17 @@ kbd { padding: 1px 6px; border-radius: 6px; background: var(--surface-3); font: 
 .chip-link:hover { background: var(--surface-3); color: var(--text); }
 .chip-link .ic { width: 15px; height: 15px; }
 .logs-head .link + .link { margin-left: 10px; }
+
+/* ── price sources (Settings → Prices & profit) ── */
+.stat.vinted { background: color-mix(in srgb, var(--vinted) 16%, var(--surface-1)); }
+.source-list { display: grid; gap: 8px; margin-bottom: 20px; }
+.source { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 6px; border-radius: 18px; background: var(--surface-2); cursor: grab; touch-action: none; }
+.source.dragging { position: relative; z-index: 1; cursor: grabbing; box-shadow: var(--shadow); }
+.source > .grow { display: grid; gap: 2px; min-width: 0; }
+.source small { font-size: 12px; color: var(--muted); }
+.source .grip { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: inherit; }
+.source .toggle { display: flex; cursor: pointer; }
+.src-name { font-weight: 700; }
+.src-name.ebay { color: var(--ebay); }
+.src-name.cex { color: var(--cex); }
+.src-name.vinted { color: var(--vinted); }

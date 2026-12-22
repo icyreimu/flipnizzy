@@ -1,4 +1,4 @@
-//! A scan: picture → Gemini → games → CeX + eBay prices, streamed to the window as they arrive.
+//! A scan: picture → Gemini → games → prices from eBay, CeX and Vinted, streamed to the window as they arrive.
 
 use crate::scraper::{Kind, LookupError};
 use crate::state::{self, emit, log, set_status, Scan};
@@ -191,12 +191,13 @@ async fn run(app: AppHandle, img: DynamicImage, source: &'static str) {
             confidence: g.confidence,
         })
         .collect();
-    scan.total.store((items.len() * 2) as u32, Ordering::SeqCst);
+    let parts = st.settings().sources();
+    scan.total.store((items.len() * parts.len()) as u32, Ordering::SeqCst);
     state::update_progress(&app);
-    emit(&app, "items:add", json!({ "scanId": scan.id, "items": items }));
+    emit(&app, "items:add", json!({ "scanId": scan.id, "items": items, "parts": ids(&parts) }));
     set_status(&app, format!("Pricing {}…", plural(items.len(), "game")), "busy");
 
-    futures::future::join_all(items.iter().map(|it| price_item(app.clone(), it.clone(), Some(scan.clone()), false, [true, true]))).await;
+    futures::future::join_all(items.iter().map(|it| price_item(app.clone(), it.clone(), Some(scan.clone()), false, parts.clone()))).await;
     if !scan.alive() {
         return finish(&app, &scan);
     }
@@ -230,19 +231,14 @@ fn finish(app: &AppHandle, scan: &Arc<Scan>) {
     }
 }
 
-/// Prices one game. `parts` = [cex, ebay]; Retry redoes only the half that failed.
-pub async fn price_item(app: AppHandle, item: Item, scan: Option<Arc<Scan>>, force: bool, parts: [bool; 2]) {
-    let cex = async {
-        if parts[0] {
-            part(&app, Kind::Cex, &item, scan.clone(), force).await;
-        }
-    };
-    let ebay = async {
-        if parts[1] {
-            part(&app, Kind::Ebay, &item, scan.clone(), force).await;
-        }
-    };
-    futures::join!(cex, ebay);
+/// The sources' names as the window knows them.
+pub fn ids(parts: &[Kind]) -> Vec<&'static str> {
+    parts.iter().map(|k| k.id()).collect()
+}
+
+/// Prices one game on every site in `parts`; Retry redoes only the ones that failed.
+pub async fn price_item(app: AppHandle, item: Item, scan: Option<Arc<Scan>>, force: bool, parts: Vec<Kind>) {
+    futures::future::join_all(parts.into_iter().map(|kind| part(&app, kind, &item, scan.clone(), force))).await;
 }
 
 fn alive(scan: &Option<Arc<Scan>>) -> bool {
@@ -256,7 +252,7 @@ async fn part(app: &AppHandle, kind: Kind, item: &Item, scan: Option<Arc<Scan>>,
     let s = settings.scraper_settings();
     let ttl = Duration::from_secs_f64(settings.cache_minutes * 60.0);
     let key = match kind {
-        Kind::Cex => format!("cex|{}|{}|{}", item.title, item.console, item.condition).to_lowercase(),
+        Kind::Cex | Kind::Vinted => format!("{}|{}|{}|{}", kind.id(), item.title, item.console, item.condition).to_lowercase(),
         Kind::Ebay => format!("ebay|{}|{}", q, s).to_lowercase(),
     };
     let t0 = Instant::now();
@@ -268,10 +264,7 @@ async fn part(app: &AppHandle, kind: Kind, item: &Item, scan: Option<Arc<Scan>>,
             move || {
                 async move {
                     let st = state::state(&app);
-                    let limiter = match kind {
-                        Kind::Cex => st.cex_limit.read().unwrap().clone(),
-                        Kind::Ebay => st.ebay_limit.read().unwrap().clone(),
-                    };
+                    let limiter = st.limiter(kind);
                     if !alive(&scan) {
                         return Err(LookupError::Cancelled);
                     }
@@ -285,11 +278,7 @@ async fn part(app: &AppHandle, kind: Kind, item: &Item, scan: Option<Arc<Scan>>,
                 .boxed()
             }
         };
-        let cache = match kind {
-            Kind::Cex => &st.cex_cache,
-            Kind::Ebay => &st.ebay_cache,
-        };
-        outcome = cache.get(&key, ttl, force, make).await;
+        outcome = st.cache(kind).get(&key, ttl, force, make).await;
         // We shared a lookup that belonged to a cancelled scan — run our own.
         if matches!(outcome, Err(LookupError::Cancelled)) && alive(&scan) {
             continue;
@@ -330,21 +319,28 @@ async fn part(app: &AppHandle, kind: Kind, item: &Item, scan: Option<Arc<Scan>>,
                         (n, m) => format!(" (skipped {n}, {m} \"choose your game\")"),
                     };
                     log(app, "ebay", format!("{label} → {}{skip}{how}", plural(sales, "sold listing")));
-                    if let Some(d) = r.get("debug").filter(|d| !d.is_null()) {
-                        log(
-                            app,
-                            "warn",
-                            format!(
-                                "eBay page for \"{}\" had no readable listings — page \"{}\", {} listing links, layout {}, {}",
-                                item.title,
-                                d["title"].as_str().unwrap_or(""),
-                                d["links"].as_u64().unwrap_or(0),
-                                d["mode"].as_str().filter(|m| !m.is_empty()).unwrap_or("unknown"),
-                                d["url"].as_str().unwrap_or("")
-                            ),
-                        );
-                    }
                 }
+                Kind::Vinted => {
+                    let listings = data["listings"].as_array().map(Vec::len).unwrap_or(0);
+                    let skipped = data["skipped"].as_u64().unwrap_or(0);
+                    let skip = if skipped > 0 { format!(" (skipped {skipped})") } else { String::new() };
+                    log(app, "vinted", format!("{label} → {} for sale{skip}{how}", plural(listings, "listing")));
+                }
+            }
+            if let Some(d) = r.get("debug").filter(|d| !d.is_null()) {
+                log(
+                    app,
+                    "warn",
+                    format!(
+                        "{} page for \"{}\" had no readable listings — page \"{}\", {} listing links, layout {}, {}",
+                        kind.site(),
+                        item.title,
+                        d["title"].as_str().unwrap_or(""),
+                        d["links"].as_u64().unwrap_or(0),
+                        d["mode"].as_str().filter(|m| !m.is_empty()).unwrap_or("unknown"),
+                        d["url"].as_str().unwrap_or("")
+                    ),
+                );
             }
             emit(app, "item:update", json!({ "id": item.id, "part": kind.id(), "data": data }));
         }
@@ -416,7 +412,7 @@ pub fn scan_bytes(app: &AppHandle, bytes: &[u8], source: &'static str) -> bool {
 }
 
 /// Re-prices a game from the window (manual add, edit, or Retry).
-pub fn research(app: &AppHandle, item: Item, parts: [bool; 2]) {
+pub fn research(app: &AppHandle, item: Item, parts: Vec<Kind>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move { price_item(app, item, None, true, parts).await });
 }

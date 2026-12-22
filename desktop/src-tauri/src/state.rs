@@ -2,7 +2,7 @@
 
 use crate::cache::TtlCache;
 use crate::history::History;
-use crate::scraper::{LookupError, Scraper};
+use crate::scraper::{Kind, LookupError, Scraper};
 use crate::settings::{self, Settings};
 use crate::updater::UpdateState;
 use serde::Serialize;
@@ -16,6 +16,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Semaphore;
 
 pub const APP_NAME: &str = "Flipnizzy";
+/// Vinted is quicker to ask for a bot check, so never more than this many lookups at once.
+const VINTED_AT_ONCE: usize = 2;
 
 #[derive(Clone, Serialize)]
 pub struct LogEntry {
@@ -57,8 +59,10 @@ pub struct AppState {
     pub scraper: Arc<Scraper>,
     pub cex_cache: TtlCache<Value, LookupError>,
     pub ebay_cache: TtlCache<Value, LookupError>,
+    pub vinted_cache: TtlCache<Value, LookupError>,
     pub cex_limit: RwLock<Arc<Semaphore>>,
     pub ebay_limit: RwLock<Arc<Semaphore>>,
+    pub vinted_limit: RwLock<Arc<Semaphore>>,
     pub scans: Mutex<Vec<Arc<Scan>>>,
     pub scan_seq: AtomicU64,
     pub logs: Mutex<VecDeque<LogEntry>>,
@@ -92,8 +96,10 @@ impl AppState {
             scraper: Arc::new(Scraper::new(show)),
             cex_cache: TtlCache::new(500),
             ebay_cache: TtlCache::new(500),
+            vinted_cache: TtlCache::new(500),
             cex_limit: RwLock::new(Arc::new(Semaphore::new(n))),
             ebay_limit: RwLock::new(Arc::new(Semaphore::new(n))),
+            vinted_limit: RwLock::new(Arc::new(Semaphore::new(n.min(VINTED_AT_ONCE)))),
             scans: Mutex::new(Vec::new()),
             scan_seq: AtomicU64::new(0),
             logs: Mutex::new(VecDeque::new()),
@@ -108,6 +114,29 @@ impl AppState {
             update: UpdateState::default(),
             start_hidden,
         }
+    }
+
+    pub fn cache(&self, kind: Kind) -> &TtlCache<Value, LookupError> {
+        match kind {
+            Kind::Cex => &self.cex_cache,
+            Kind::Ebay => &self.ebay_cache,
+            Kind::Vinted => &self.vinted_cache,
+        }
+    }
+
+    pub fn limiter(&self, kind: Kind) -> Arc<Semaphore> {
+        match kind {
+            Kind::Cex => self.cex_limit.read().unwrap().clone(),
+            Kind::Ebay => self.ebay_limit.read().unwrap().clone(),
+            Kind::Vinted => self.vinted_limit.read().unwrap().clone(),
+        }
+    }
+
+    /// How many games to look up at once on each site.
+    pub fn set_concurrency(&self, n: usize) {
+        *self.cex_limit.write().unwrap() = Arc::new(Semaphore::new(n));
+        *self.ebay_limit.write().unwrap() = Arc::new(Semaphore::new(n));
+        *self.vinted_limit.write().unwrap() = Arc::new(Semaphore::new(n.min(VINTED_AT_ONCE)));
     }
 
     pub fn settings(&self) -> Settings {

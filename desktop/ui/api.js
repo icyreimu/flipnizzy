@@ -26,7 +26,7 @@
     copyImage: (dataUrl) => invoke('copy_image', { dataUrl }),
     qrSvg: (text) => invoke('qr_svg', { text }),
     addItem: (item) => invoke('add_item', { item }),
-    research: (item) => invoke('research', { item }), // item.parts: ['cex'] or ['ebay'] redoes only that half
+    research: (item) => invoke('research', { item }), // item.parts: ['cex'] etc. redoes only that source
     togglePause: () => invoke('toggle_pause'),
     snip: () => invoke('snip'),
     browser: (action) => invoke('browser_action', { action }),

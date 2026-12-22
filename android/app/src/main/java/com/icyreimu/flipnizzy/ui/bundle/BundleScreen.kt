@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 
 package com.icyreimu.flipnizzy.ui.bundle
 
@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -93,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.icyreimu.flipnizzy.core.Condition
+import com.icyreimu.flipnizzy.core.PartKind
 import com.icyreimu.flipnizzy.core.Pricing
 import com.icyreimu.flipnizzy.core.Pricing.gbp
 import com.icyreimu.flipnizzy.core.Pricing.signed
@@ -118,6 +121,7 @@ private val SORT_LABELS = linkedMapOf(
     "value" to "Best value",
     "ebay" to "eBay price",
     "cash" to "CeX cash",
+    "vinted" to "Vinted price",
     "name" to "Name",
 )
 
@@ -142,8 +146,18 @@ fun BundleScreen(
     val totals = Pricing.totals(included, settings)
     val verdict = Pricing.verdict(totals, cost, settings.targetProfit)
     val sorted = Pricing.sorted(items, settings.listSort, settings)
-    val pendingParts = items.count { it.cex.isLoading } + items.count { it.ebay.isLoading }
-    val failed = items.count { it.cex.isFailed || it.ebay.isFailed }
+    val sources = settings.sources
+    val pendingParts = items.sumOf { item -> sources.count { item.part(it).isLoading } }
+    val failed = items.count { item -> sources.any { item.part(it).isFailed } }
+    // Only offer to sort by the prices you're looking up.
+    val sorts = SORT_LABELS.filterKeys { key ->
+        when (key) {
+            "ebay" -> PartKind.EBAY in sources
+            "cash" -> PartKind.CEX in sources
+            "vinted" -> PartKind.VINTED in sources
+            else -> true
+        }
+    }
 
     var sortOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -197,7 +211,7 @@ fun BundleScreen(
                     Box {
                         IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort") }
                         DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                            SORT_LABELS.forEach { (key, label) ->
+                            sorts.forEach { (key, label) ->
                                 DropdownMenuItem(
                                     text = {
                                         Text(
@@ -287,8 +301,8 @@ fun BundleScreen(
                     item(key = "scan") {
                         ScanHeader(
                             scan = s,
-                            done = items.size * 2 - pendingParts,
-                            total = items.size * 2,
+                            done = items.size * sources.size - pendingParts,
+                            total = items.size * sources.size,
                             onRescan = vm::rescan,
                             onCancel = vm::cancelScans,
                         )
@@ -504,7 +518,9 @@ private fun VerdictCard(
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
+                    val asking = !priced && totals.vinted > 0 // only Vinted has prices, and those aren't sales
                     val headline = when {
+                        asking -> "Asking ${gbp(totals.vinted)}"
                         !priced -> "Waiting for prices"
                         verdict.kind != null && verdict.profit != null -> "${verdict.kind.title} ${signed(verdict.profit)}"
                         else -> "Worth up to ${gbp(verdict.value)}"
@@ -522,6 +538,12 @@ private fun VerdictCard(
                             if (verdict.kind != null) append(" (${gbp(verdict.value)})")
                         }
                         Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (asking) {
+                        Text(
+                            "On Vinted. Asking prices aren't sales, so there's no max offer.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -544,24 +566,34 @@ private fun VerdictCard(
             CostField(cost = cost, fromListing = costFromListing, onChange = onCostChange)
 
             Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Total("CeX cash", gbp(totals.cash), cost?.let { signed(totals.cash - it) }, flip.cex)
-                Total("CeX voucher", gbp(totals.voucher), cost?.let { signed(totals.voucher - it) }, flip.cex)
-                val net = if (kotlin.math.abs(totals.ebayNet - totals.ebay) > 0.004) "${gbp(totals.ebayNet)} net" else null
-                Total(
-                    "eBay ${settings.statLabel}",
-                    gbp(totals.ebay),
-                    listOfNotNull(net, cost?.let { signed(totals.ebayNet - it) }).joinToString(" · ").ifEmpty { null },
-                    flip.ebay,
-                )
+            // eBay and Vinted have one figure each, CeX two. Four figures make a neater two by two.
+            val figures = settings.sources.fold(0) { n, kind -> n + if (kind == PartKind.CEX) 2 else 1 }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                maxItemsInEachRow = if (figures == 4) 2 else 3,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                for (kind in settings.sources) when (kind) {
+                    PartKind.EBAY -> {
+                        val net = if (kotlin.math.abs(totals.ebayNet - totals.ebay) > 0.004) "${gbp(totals.ebayNet)} net" else null
+                        val sub = listOfNotNull(net, cost?.let { signed(totals.ebayNet - it) }).joinToString(" · ").ifEmpty { null }
+                        Total("eBay ${settings.statLabel}", gbp(totals.ebay), sub, flip.ebay, Modifier.weight(1f))
+                    }
+                    PartKind.CEX -> {
+                        Total("CeX cash", gbp(totals.cash), cost?.let { signed(totals.cash - it) }, flip.cex, Modifier.weight(1f))
+                        Total("CeX voucher", gbp(totals.voucher), cost?.let { signed(totals.voucher - it) }, flip.cex, Modifier.weight(1f))
+                    }
+                    PartKind.VINTED -> Total("Vinted asking", gbp(totals.vinted), "not sold prices", flip.vinted, Modifier.weight(1f))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Total(label: String, value: String, sub: String?, color: Color) {
-    Column {
+private fun Total(label: String, value: String, sub: String?, color: Color, modifier: Modifier = Modifier) {
+    Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.SemiBold)
         Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -649,6 +681,7 @@ private fun LogSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                     "warn" -> Flip.colors.thin
                     "cex" -> Flip.colors.cex
                     "ebay" -> Flip.colors.ebay
+                    "vinted" -> Flip.colors.vinted
                     "ai" -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }

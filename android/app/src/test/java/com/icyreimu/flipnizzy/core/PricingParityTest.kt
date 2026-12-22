@@ -29,6 +29,14 @@ class PricingParityTest {
         ebayIncludePostage = o.getBoolean("ebayIncludePostage"),
         ebayFeePct = o.getDouble("ebayFeePct"),
         ebayPostageCost = o.getDouble("ebayPostageCost"),
+    ).withSources(o)
+
+    /** The "Price sources" keys, where the golden case has them. */
+    private fun Settings.withSources(o: JSONObject) = copy(
+        sourceOrder = o.optString("sourceOrder", sourceOrder),
+        useEbay = o.optBoolean("useEbay", useEbay),
+        useCex = o.optBoolean("useCex", useCex),
+        useVinted = o.optBoolean("useVinted", useVinted),
     )
 
     private fun sales(arr: JSONArray) = (0 until arr.length()).map { i ->
@@ -48,6 +56,9 @@ class PricingParityTest {
             confidence = 1.0,
             cex = Part.Ok(cex),
             ebay = if (g.isNull("sales")) Part.Failed("no lookup") else Part.Ok(ebay),
+            vinted = g.optJSONArray("vinted")?.let { v ->
+                Part.Ok(VintedResult("", (0 until v.length()).map { VintedListing(v.getJSONObject(it).getDouble("price"), "", "", "") }, 0))
+            } ?: Part.Off,
         )
     }
 
@@ -81,6 +92,21 @@ class PricingParityTest {
                 }
             }
 
+            val vinted = case.getJSONArray("vinted")
+            items.forEachIndexed { i, item ->
+                val want = vinted.optJSONObject(i)
+                val got = Pricing.vintedStats(item, s)
+                if (want == null) {
+                    assertEquals("$label game $i vinted", null, got)
+                } else {
+                    val shown = want.getJSONArray("shown")
+                    assertEquals("$label game $i vinted shown", (0 until shown.length()).map { shown.getDouble(it) }, got!!.listings.map { it.price })
+                    assertEquals("$label game $i vinted count", want.getInt("count"), got.count)
+                    close(want.optDoubleOrNull("low"), got.low, "$label game $i vinted low")
+                    close(want.optDoubleOrNull("value"), got.value, "$label game $i vinted value")
+                }
+            }
+
             val t = Pricing.totals(items, s)
             val wt = case.getJSONObject("totals")
             assertEquals("$label n", wt.getInt("n"), t.n)
@@ -89,6 +115,8 @@ class PricingParityTest {
             close(wt.getDouble("ebay"), t.ebay, "$label ebay")
             close(wt.getDouble("ebayNet"), t.ebayNet, "$label ebayNet")
             assertEquals("$label ebayCount", wt.getInt("ebayCount"), t.ebayCount)
+            close(wt.getDouble("vinted"), t.vinted, "$label vinted")
+            assertEquals("$label vintedCount", wt.getInt("vintedCount"), t.vintedCount)
 
             val verdicts = case.getJSONArray("verdicts")
             for (v in 0 until verdicts.length()) {
@@ -105,6 +133,20 @@ class PricingParityTest {
                 assertEquals("$tag kind", if (w.isNull("kind")) null else w.getString("kind"), got.kind?.name?.lowercase())
             }
         }
+    }
+
+    @Test
+    fun sourceOrderMatchesTheDesktop() {
+        val cases = golden.getJSONArray("sources")
+        fun ids(a: JSONArray) = (0 until a.length()).map { a.getString(it) }
+        for (c in 0 until cases.length()) {
+            val case = cases.getJSONObject(c)
+            val s = Settings().withSources(case.getJSONObject("settings"))
+            assertEquals("case $c order", ids(case.getJSONArray("order")), s.allSources.map { it.id })
+            assertEquals("case $c on", ids(case.getJSONArray("on")), s.sources.map { it.id })
+            assertEquals("case $c saved", s.sources, s.sanitized().sources)
+        }
+        assertEquals(listOf(PartKind.EBAY, PartKind.CEX), Settings().sources)
     }
 
     @Test

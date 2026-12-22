@@ -63,8 +63,9 @@
           <select id="list-sort">
             <option value="scan">Scan order</option>
             <option value="value">Best value</option>
-            <option value="ebay">eBay price</option>
-            <option value="cash">CeX cash</option>
+            <option value="ebay" data-source="ebay">eBay price</option>
+            <option value="cash" data-source="cex">CeX cash</option>
+            <option value="vinted" data-source="vinted">Vinted price</option>
             <option value="name">Name</option>
           </select>
         </label>
@@ -89,9 +90,12 @@
 
   <footer class="totals">
     <div class="count" id="tot-count"></div>
-    <div class="total" id="tot-cash"><span class="label">CeX cash</span><span class="value">£0.00</span><span class="sub"></span></div>
-    <div class="total" id="tot-voucher"><span class="label">CeX voucher</span><span class="value">£0.00</span><span class="sub"></span></div>
-    <div class="total" id="tot-ebay"><span class="label">eBay sold <em id="tot-ebay-stat">median</em></span><span class="value">£0.00</span><span class="sub"></span></div>
+    <div class="tot-list" id="tot-list">
+      <div class="total" id="tot-ebay" data-source="ebay"><span class="label">eBay sold <em id="tot-ebay-stat">median</em></span><span class="value">£0.00</span><span class="sub"></span></div>
+      <div class="total" id="tot-cash" data-source="cex"><span class="label">CeX cash</span><span class="value">£0.00</span><span class="sub"></span></div>
+      <div class="total" id="tot-voucher" data-source="cex"><span class="label">CeX voucher</span><span class="value">£0.00</span><span class="sub"></span></div>
+      <div class="total" id="tot-vinted" data-source="vinted" title="What sellers are asking right now. Vinted doesn't show what things sold for, so this isn't used for the max offer."><span class="label">Vinted <em>asking</em></span><span class="value">£0.00</span><span class="sub">not sold prices</span></div>
+    </div>
     <div class="grow"></div>
     <label class="cost">
       <span class="label">Bundle price <span class="cost-hint" id="cost-hint" hidden>from listing</span></span>
@@ -109,7 +113,7 @@
         <div class="modal-title">Settings</div>
         <button type="button" data-tab="general">General</button>
         <button type="button" data-tab="ai">AI</button>
-        <button type="button" data-tab="ebay">eBay &amp; profit</button>
+        <button type="button" data-tab="ebay">Prices &amp; profit</button>
         <button type="button" data-tab="browser">Lookups</button>
         <button type="button" data-tab="hotkeys">Hotkeys</button>
         <button type="button" data-tab="updates">Updates</button>
@@ -149,6 +153,26 @@
           </section>
 
           <section class="pane" data-pane="ebay">
+            <h3>Price sources</h3>
+            <p class="muted pane-intro">Switch each one on or off, and drag them into the order you want to see them.</p>
+            <div class="source-list" id="source-list">
+              <div class="source" data-source="ebay">
+                <button type="button" class="grip" data-icon="grip" title="Drag to reorder (or press the up and down arrow keys)" aria-label="Move eBay"></button>
+                <div class="grow"><span class="name src-name ebay">eBay</span><small>What it recently sold for.</small></div>
+                <label class="toggle" title="Look up prices on eBay"><input type="checkbox" data-key="useEbay" aria-label="Use eBay"><span class="sw"></span></label>
+              </div>
+              <div class="source" data-source="cex">
+                <button type="button" class="grip" data-icon="grip" title="Drag to reorder (or press the up and down arrow keys)" aria-label="Move CeX"></button>
+                <div class="grow"><span class="name src-name cex">CeX</span><small>Trade-in cash and voucher prices.</small></div>
+                <label class="toggle" title="Look up prices on CeX"><input type="checkbox" data-key="useCex" aria-label="Use CeX"><span class="sw"></span></label>
+              </div>
+              <div class="source" data-source="vinted">
+                <button type="button" class="grip" data-icon="grip" title="Drag to reorder (or press the up and down arrow keys)" aria-label="Move Vinted"></button>
+                <div class="grow"><span class="name src-name vinted">Vinted</span><small>What sellers are asking now. Vinted doesn't show sold prices, so it isn't used for the max offer.</small></div>
+                <label class="toggle" title="Look up prices on Vinted"><input type="checkbox" data-key="useVinted" aria-label="Use Vinted"><span class="sw"></span></label>
+              </div>
+            </div>
+            <input type="hidden" id="s-source-order" data-key="sourceOrder">
             <h3>Profit</h3>
             <div class="field"><div><label>Target profit (£)</label><small>A "Good flip" beats this. Also sets the max offer.</small></div><input type="number" min="0" step="0.5" data-key="targetProfit"></div>
             <div class="field"><div><label>Your selling fees (%)</label><small>Taken off eBay prices.</small></div><input type="number" min="0" max="60" step="0.1" data-key="ebayFeePct"></div>
@@ -166,16 +190,17 @@
           </section>
 
           <section class="pane" data-pane="browser">
-            <p class="muted pane-intro">CeX and eBay are read in hidden browser windows that use Windows' built-in Edge engine. eBay only shows sold prices when you're signed in, so sign in once and tick <b>Stay signed in</b>.</p>
+            <p class="muted pane-intro">Prices are read in hidden browser windows that use Windows' built-in Edge engine. eBay only shows sold prices when you're signed in, so sign in once and tick <b>Stay signed in</b>.</p>
             <div class="btn-row">
-              <button type="button" class="btn primary" data-browser="login">Sign in to eBay</button>
-              <button type="button" class="btn" data-browser="cex">Open CeX</button>
+              <button type="button" class="btn primary" data-browser="login" data-for-source="ebay">Sign in to eBay</button>
+              <button type="button" class="btn" data-browser="cex" data-for-source="cex">Open CeX</button>
+              <button type="button" class="btn" data-browser="vinted" data-for-source="vinted">Open Vinted</button>
               <button type="button" class="btn" data-browser="restart">Restart lookups</button>
               <button type="button" class="btn" id="s-clear-cache">Clear price cache</button>
             </div>
             <div class="field"><div><label>Games looked up at once</label><small>Higher is faster but more likely to trigger bot checks.</small></div><input type="number" min="1" max="6" data-key="concurrency"></div>
             <div class="field"><div><label>Reuse prices for (minutes)</label><small>Rescanning the same game within this time is instant. 0 = off.</small></div><input type="number" min="0" max="1440" data-key="cacheMinutes"></div>
-            <label class="field toggle"><div><span class="name">Show the lookup windows</span><small>Watch CeX and eBay load — handy if lookups keep failing.</small></div><input type="checkbox" data-key="showScrapers"><span class="sw"></span></label>
+            <label class="field toggle"><div><span class="name">Show the lookup windows</span><small>Watch the pages load — handy if lookups keep failing.</small></div><input type="checkbox" data-key="showScrapers"><span class="sw"></span></label>
           </section>
 
           <section class="pane" data-pane="hotkeys">

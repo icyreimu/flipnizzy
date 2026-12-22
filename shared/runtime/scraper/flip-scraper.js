@@ -1,5 +1,5 @@
 /*
- * Flipnizzy scraper — the one place that knows how CeX and eBay work.
+ * Flipnizzy scraper — the one place that knows how CeX, eBay and Vinted work.
  *
  * Both apps load this file:
  *   • Android: evaluated in hidden WebViews (WebScraper.kt)
@@ -10,18 +10,20 @@
  * matching the right CeX product, filtering eBay sold listings — lives here, so a fix here fixes both.
  *
  * Inside a page the apps run:  window.FlipScraper.plan(kind, q, s)  then poll  window.FlipScraper.read(kind, q, s, final)
- *   kind  'cex' | 'ebay'
+ *   kind  'cex' | 'ebay' | 'vinted'
  *   q     { title, console, condition }   condition: BOXED | LOOSE_CARTRIDGE | LOOSE_DISC
  *   s     the app's eBay settings (ebayUkOnly, ebayUsedOnly, ebayCategoryOnly, ebayExcludeBundles, ebayExcludeMulti)
  *
  * read() returns { status, ... }:
  *   stale      the old page is still showing — keep polling
  *   loading    page not ready yet — keep polling (unless final)
- *   challenge  Cloudflare / eBay bot check — wait a bit, then ask the user to solve it
+ *   challenge  Cloudflare / eBay / Vinted bot check — wait a bit, then ask the user to solve it
  *   signin     eBay wants you signed in to show sold prices
  *   blocked    eBay "Something went wrong on our end" page
  *   neterror   the page failed to load
- *   done       { result } — CeX: the best match or null; eBay: { url, sales, skipped, multi }
+ *   done       { result } — CeX: the best match or null; eBay: { url, sales, skipped, multi };
+ *              Vinted: { url, listings, skipped } (listings for sale now: Vinted has no sold prices)
+ *              more: true means "found nothing, try the next address in the plan if there is one"
  */
 (function (root, factory) {
   // In a web page the app sets FZ_PLATFORMS first. Pages can define their own `require`/`module`
@@ -274,6 +276,88 @@
     return { url, sales, skipped, multi };
   }
 
+  // ───────────────────────── Vinted ─────────────────────────
+  // Vinted never shows what something sold for, and sold items drop out of its search. So this reads the
+  // listings that are up now: asking prices, not sales.
+  const MAX_LISTINGS = 20;
+  const NOT_THE_GAME = /\b(controllers?|headset|joy-?cons?|amiibo|poster|figures?|figurine|plush|key\s?ring|strategy guide|soundtrack|t-?shirt|no (?:game|disc|cartridge))\b/i;
+  /** Words sellers often leave out ("Mario Odyssey"), so a title doesn't have to have them. */
+  const OPTIONAL_WORDS = new Set(['super', 'legend', 'marvel', 'marvels', 'tom', 'clancys', 'ea', 'sports', 'hd', 'remastered', 'remaster', 'new']);
+  const FAMILY = { ps1: 'ps', ps2: 'ps', ps3: 'ps', ps4: 'ps', ps5: 'ps', psp: 'ps', vita: 'ps', xbox: 'xbox', xone: 'xbox', x360: 'xbox', xseries: 'xbox' };
+
+  /** Search the Games category with the console first, then the title alone. */
+  function vintedSearchUrl(query) {
+    return `https://www.vinted.co.uk/catalog?${new URLSearchParams({ search_text: query, 'catalog[]': '3026' })}`;
+  }
+
+  /** The consoles a listing's title names, and the title without them. */
+  function splitConsoles(title) {
+    let rest = String(title || '');
+    const ids = [];
+    for (const p of PLATFORMS) { // most specific first, so "Wii U" isn't also "Wii"
+      if (!p.re.test(rest)) continue;
+      ids.push(p.id);
+      rest = rest.replace(new RegExp(p.pattern, 'gi'), ' ');
+    }
+    // Just "PlayStation" or "Xbox" says the make, not which one.
+    const vague = (id) => (id === 'ps1' && !/\bps\s?(?:1|one|x)\b|playstation\s*(?:1|one)\b/i.test(title))
+      || (id === 'xbox' && !/\boriginal\b/i.test(title));
+    return { ids: ids.filter((id) => !vague(id)), makes: ids.filter(vague).map((id) => FAMILY[id]), rest };
+  }
+
+  /** "Mario Kart 8, brand: Nintendo, condition: Very good, £20.00, £21.70 includes Buyer Protection" → its parts. */
+  function parseVintedCard({ label, price, link }) {
+    const text = String(label || '').replace(/\s+/g, ' ').trim();
+    const cut = text.search(/,\s*(?:brand|condition|size|model|platform|colou?r):|,\s*£\s*[\d,.]+(?:,|\s|$)/i);
+    const title = (cut >= 0 ? text.slice(0, cut) : text).trim();
+    const details = cut >= 0 ? text.slice(cut) : '';
+    // The seller's price comes first; the second one adds Vinted's buyer fee.
+    const m = String(price || '').match(ONE_PRICE) || details.match(ONE_PRICE);
+    const amount = m ? money(m[1]) : 0;
+    if (!title || !(amount > 0)) return null;
+    const cond = details.match(/condition:\s*([^,]+)/i);
+    return { price: amount, title, condition: cond ? cond[1].trim() : '', link: link || '' };
+  }
+
+  /** Why a Vinted listing isn't this game ('' = keep it). Its search is loose, so the title has to match properly. */
+  function vintedRejectReason(listing, q, searched) {
+    const t = splitConsoles(listing.title);
+    const want = platformId(q.console);
+    if (want) {
+      const other = !t.ids.includes(want) && (t.ids.length > 0 || t.makes.some((make) => make !== FAMILY[want]));
+      if (other) return 'console';
+      // We searched for the title alone, so a listing that doesn't say which console could be for any of them.
+      if (!t.ids.length && searched && !platformId(searched)) return 'console';
+    }
+    const mine = tokens(splitConsoles(q.title).rest);
+    const theirs = tokens(t.rest.replace(/\b(?:pegi|aged?|ages|rated|cert)\s*\d+\+?|\b\d+\s*\+|£\s*[\d.]+/gi, ' '));
+    // Sequel numbers have to agree both ways: FIFA 22 isn't FIFA 23, and Spider-Man isn't Spider-Man 2.
+    const sequel = (set) => [...set].filter((w) => /^\d+$/.test(w) && w !== '1');
+    if (sequel(mine).some((n) => !theirs.has(n)) || sequel(theirs).some((n) => Number(n) <= 40 && !mine.has(n))) return 'title';
+    let need = [...mine].filter((w) => !OPTIONAL_WORDS.has(w));
+    if (!need.length) need = [...mine];
+    if (!need.length || need.filter((w) => theirs.has(w)).length / need.length < 0.75) return 'title';
+    if (NOT_THE_GAME.test(listing.title) && !NOT_THE_GAME.test(q.title)) return 'parts';
+    return ebayRejectReason(listing, q, { ebayExcludeBundles: true, ebayExcludeMulti: true });
+  }
+
+  function processVintedCards(url, cards, q, searched) {
+    let listings = [];
+    let skipped = 0;
+    for (const raw of cards) {
+      const listing = parseVintedCard(raw);
+      if (!listing) continue;
+      if (vintedRejectReason(listing, q, searched)) skipped++;
+      else if (listings.length < MAX_LISTINGS) listings.push(listing);
+    }
+    // Pricing a loose copy: loose listings are the fair comparison, if there are any.
+    if (/LOOSE/.test(q.condition || '')) {
+      const loose = listings.filter((l) => LOOSE.test(l.title));
+      if (loose.length) listings = loose;
+    }
+    return { url, listings, skipped };
+  }
+
   // ───────────────────────── page readers (need a DOM) ─────────────────────────
   const txt = (el) => ((el && (el.innerText || el.textContent)) || '').replace(/[ \t ]+/g, ' ').trim();
 
@@ -295,6 +379,7 @@
     // Cheap checks first; the page text (layout work on a big page) only if they don't decide it.
     if (window._cf_chl_opt) return true;
     if (location.pathname.includes('/splashui/') || location.pathname.includes('/cdn-cgi/challenge-platform/')) return true;
+    if (document.querySelector('iframe[src*="captcha-delivery.com"], script[src*="captcha-delivery.com"]')) return true; // Vinted's (DataDome)
     if (document.querySelector(
       '#challenge-form, #challenge-running, #challenge-stage, #challenge-success-text, [name="cf-turnstile-response"], '
       + 'iframe[src*="challenges.cloudflare.com"], script[src*="/cdn-cgi/challenge-platform/"]',
@@ -471,16 +556,56 @@
     return { status: 'loading' };
   }
 
+  function readVinted(q, final) {
+    const early = pageState();
+    if (early) return early;
+    const searched = new URLSearchParams(location.search).get('search_text') || '';
+    const url = location.href;
+
+    // One card per listing link; the link's title (or the photo's description) has the name, condition and prices.
+    const cards = [];
+    const seen = new Set();
+    for (const a of document.querySelectorAll('a[href*="/items/"]')) {
+      const id = (a.pathname.match(/\/items\/(\d+)/) || [])[1];
+      if (!id || seen.has(id)) continue;
+      const card = a.closest(`[data-testid="grid-item"], [data-testid="product-item-id-${id}"]`) || a.parentElement;
+      if (/\bsold\b/i.test(txt(card.querySelector('[data-testid$="--status"]')))) continue;
+      const img = card.querySelector('img[alt]');
+      const label = a.title || a.getAttribute('aria-label') || (img && img.alt) || '';
+      const price = txt(card.querySelector('[data-testid$="--price-text"]'));
+      if (!label || !(price || label).includes('£')) continue;
+      seen.add(id);
+      cards.push({ label, price, link: `https://www.vinted.co.uk${a.pathname}` });
+    }
+    if (cards.length) {
+      const result = processVintedCards(url, cards, q, searched);
+      return { status: 'done', result, more: !result.listings.length };
+    }
+
+    const bodyText = lazyBodyText();
+    if (isBotCheck(bodyText)) return { status: 'challenge', href: location.href };
+    const none = /no items (?:found|match)|couldn.t find any|nothing (?:found|here)|\b0 results/i.test(bodyText().slice(0, 4000));
+    if (!none && !final) return { status: 'loading' };
+    const out = { status: 'done', result: { url, listings: [], skipped: 0 }, more: true };
+    if (!none) {
+      out.debug = { title: document.title || '', url, links: document.querySelectorAll('a[href*="/items/"]').length, mode: '', body: bodyText().slice(0, 300) };
+    }
+    return out;
+  }
+
   // ───────────────────────── entry points used by the apps ─────────────────────────
-  /** The pages to open for a lookup, in order. CeX tries the next URL when one finds no match. */
+  /** The pages to open for a lookup, in order. CeX and Vinted try the next URL when one finds no match. */
   function plan(kind, q, s) {
     if (kind === 'cex') return { urls: cexQueries(q).map(cexSearchUrl) };
+    if (kind === 'vinted') return { urls: cexQueries(q).map(vintedSearchUrl) };
     return { urls: [ebaySearchUrl(q, s || {})] };
   }
 
   function read(kind, q, s, final) {
     try {
-      return kind === 'cex' ? readCex(q, Boolean(final)) : readEbay(q, s || {}, Boolean(final));
+      if (kind === 'cex') return readCex(q, Boolean(final));
+      if (kind === 'vinted') return readVinted(q, Boolean(final));
+      return readEbay(q, s || {}, Boolean(final));
     } catch (e) {
       return { status: 'error', error: String((e && e.message) || e) };
     }
@@ -504,5 +629,9 @@
     parseEbaySale,
     ebayRejectReason,
     processEbayRows,
+    vintedSearchUrl,
+    parseVintedCard,
+    vintedRejectReason,
+    processVintedCards,
   };
 }));

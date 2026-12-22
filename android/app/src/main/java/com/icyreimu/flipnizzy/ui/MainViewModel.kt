@@ -19,6 +19,7 @@ import com.icyreimu.flipnizzy.core.Pricing.money2
 import com.icyreimu.flipnizzy.core.Pricing.signed
 import com.icyreimu.flipnizzy.core.Settings
 import com.icyreimu.flipnizzy.core.TtlCache
+import com.icyreimu.flipnizzy.core.VintedResult
 import com.icyreimu.flipnizzy.core.dataOrNull
 import com.icyreimu.flipnizzy.core.isFailed
 import com.icyreimu.flipnizzy.core.isLoading
@@ -119,11 +120,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var cexSem = Semaphore(settings.value.concurrency)
     private var ebaySem = Semaphore(settings.value.concurrency)
+    private var vintedSem = Semaphore(settings.value.concurrency.coerceAtMost(VINTED_AT_ONCE))
     /** In-app updates from GitHub releases (release builds only). */
     val update: StateFlow<Updater.State> = c.updater.state
 
     private val cexCache = TtlCache<CexResult?>()
     private val ebayCache = TtlCache<EbayResult>()
+    private val vintedCache = TtlCache<VintedResult>()
 
     init {
         c.scraper.settings = settings.value
@@ -134,6 +137,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (s.concurrency != prev.concurrency) {
                     cexSem = Semaphore(s.concurrency)
                     ebaySem = Semaphore(s.concurrency)
+                    vintedSem = Semaphore(s.concurrency.coerceAtMost(VINTED_AT_ONCE))
+                }
+                // A source was switched on: price the games on screen there too.
+                val added = s.sources - prev.sources.toSet()
+                if (added.isNotEmpty()) {
+                    for (item in _items.value) {
+                        val parts = added.filter { item.part(it) is Part.Off }
+                        if (parts.isNotEmpty()) launch { priceItem(item, parts = parts) }
+                    }
                 }
                 prev = s
             }
@@ -154,7 +166,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             combine(_items, _cost) { list, cost -> list to cost }.collectLatest { (list, cost) ->
                 delay(900)
-                if (list.isEmpty() || list.any { it.cex.isLoading || it.ebay.isLoading }) return@collectLatest
+                if (list.isEmpty() || list.any { PartKind.entries.any { kind -> it.part(kind).isLoading } }) return@collectLatest
                 if (!settings.value.saveHistory) return@collectLatest
                 val sig = (list to cost).hashCode()
                 if (sig == lastSavedSig) return@collectLatest
@@ -179,17 +191,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun gameLine(it: GameItem): String {
         val s = settings.value
-        val cex = when (val p = it.cex) {
-            is Part.Ok -> p.data?.let { d -> "CeX ${Pricing.gbp(d.cash)} cash / ${Pricing.gbp(d.voucher)} voucher (${d.name})" } ?: "no CeX match"
-            is Part.Failed -> "CeX error: ${p.error}"
-            else -> "CeX pending"
+        fun found(kind: PartKind): String = when (kind) {
+            PartKind.EBAY -> Pricing.ebayStats(it, s)?.takeIf { st -> st.value != null }?.let { st -> "eBay ${gbp(st.value)} from ${st.sales.size} sold" } ?: "no eBay sales"
+            PartKind.CEX -> it.cex.dataOrNull()?.let { d -> "CeX ${gbp(d.cash)} cash / ${gbp(d.voucher)} voucher (${d.name})" } ?: "no CeX match"
+            PartKind.VINTED -> Pricing.vintedStats(it, s)?.takeIf { st -> st.value != null }?.let { st -> "Vinted asking ${gbp(st.value)} from ${st.count} for sale" } ?: "none on Vinted"
         }
-        val ebay = when (val p = it.ebay) {
-            is Part.Ok -> Pricing.ebayStats(it, s)?.takeIf { st -> st.value != null }?.let { st -> "eBay ${Pricing.gbp(st.value)} from ${st.sales.size} sold" } ?: "no eBay sales"
-            is Part.Failed -> "eBay error: ${p.error}"
-            else -> "eBay pending"
+        val parts = s.sources.joinToString("; ") { kind ->
+            when (val p = it.part(kind)) {
+                is Part.Ok<*> -> found(kind)
+                is Part.Failed -> "${kind.label} error: ${p.error}"
+                Part.Loading -> "${kind.label} pending"
+                Part.Off -> "${kind.label} not looked up"
+            }
         }
-        return "${it.title} · ${it.console.ifEmpty { "?" }} · ${it.condition.label} — $cex; $ebay"
+        return "${it.title} · ${it.console.ifEmpty { "?" }} · ${it.condition.label} — $parts"
     }
 
     /** Everything a bug report needs, ready for [Report.issueUrl] / [Report.text]. */
@@ -282,7 +297,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
 
-            val fresh = result.games.map { GameItem(newId(), it.title, it.console, it.condition, it.confidence) }
+            val sources = settings.value.sources
+            val fresh = result.games.map { GameItem(newId(), it.title, it.console, it.condition, it.confidence).loading(sources) }
             _items.update { it + fresh }
             val listing = result.listingPrice
             if (settings.value.autoFillPrice && listing != null && (_cost.value == null || _costFromListing.value)) {
@@ -290,12 +306,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _costFromListing.value = true
             }
             setStatus("Pricing ${plural(fresh.size, "game")}…", StatusKind.BUSY)
-            coroutineScope { fresh.forEach { launch { priceItem(it) } } }
+            coroutineScope { fresh.forEach { launch { priceItem(it, parts = sources) } } }
 
             val secs = (System.currentTimeMillis() - t0) / 1000.0
             val ids = fresh.map { it.id }.toSet()
             val mine = _items.value.filter { it.id in ids }
-            val errors = mine.count { it.cex.isFailed } + mine.count { it.ebay.isFailed }
+            val errors = mine.sumOf { item -> sources.count { item.part(it).isFailed } }
             updateScan(id) { it.copy(phase = Phase.DONE, seconds = secs) }
             val s = String.format(Locale.UK, "%.1f", secs)
             if (errors > 0) {
@@ -345,48 +361,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ───────────────────────── pricing ─────────────────────────
 
-    private suspend fun priceItem(item: GameItem, force: Boolean = false, parts: Set<PartKind> = PartKind.entries.toSet()) = coroutineScope {
+    /** Looks a game up on every site in [parts], all at the same time. */
+    private suspend fun priceItem(item: GameItem, force: Boolean = false, parts: Collection<PartKind> = settings.value.sources) = coroutineScope {
         val s = settings.value
         val label = item.title + if (item.console.isNotBlank()) " (${item.console})" else ""
         val ttl = s.cacheMinutes * 60_000L
+        val game = "${item.title}|${item.console}|${item.condition}"
+        patch(item.id) { it.loading(parts) }
 
-        if (PartKind.CEX in parts) launch {
-            setCex(item.id, Part.Loading)
-            val key = "cex|${item.title}|${item.console}|${item.condition}".lowercase()
+        for (kind in parts) launch {
             val t0 = System.currentTimeMillis()
+            fun done(what: String, cached: Boolean) = log(kind.id, "$label → $what${if (cached) " (cached)" else " · ${System.currentTimeMillis() - t0} ms"}")
             try {
-                val (v, cached) = cexCache.get(key, ttl, force, viewModelScope) {
-                    cexSem.withPermit { c.scraper.lookupCex(item) }
+                when (kind) {
+                    PartKind.CEX -> {
+                        val (v, cached) = cexCache.get("cex|$game".lowercase(), ttl, force, viewModelScope) {
+                            cexSem.withPermit { c.scraper.lookupCex(item) }
+                        }
+                        patch(item.id) { it.copy(cex = Part.Ok(v)) }
+                        done(v?.let { "${it.name} · ${gbp(it.cash)} cash / ${gbp(it.voucher)} voucher" } ?: "no match", cached)
+                    }
+                    PartKind.EBAY -> {
+                        val (v, cached) = ebayCache.get("ebay|$game|${c.scraper.ebaySettings(s)}".lowercase(), ttl, force, viewModelScope) {
+                            ebaySem.withPermit { c.scraper.lookupEbay(item, s) }
+                        }
+                        patch(item.id) { it.copy(ebay = Part.Ok(v)) }
+                        val multi = if (v.multi > 0) ", ${v.multi} \"choose your game\"" else ""
+                        done(plural(v.sales.size, "sold listing") + if (v.skipped > 0) " (skipped ${v.skipped}$multi)" else "", cached)
+                    }
+                    PartKind.VINTED -> {
+                        val (v, cached) = vintedCache.get("vinted|$game".lowercase(), ttl, force, viewModelScope) {
+                            vintedSem.withPermit { c.scraper.lookupVinted(item) }
+                        }
+                        patch(item.id) { it.copy(vinted = Part.Ok(v)) }
+                        done(plural(v.listings.size, "listing") + " for sale" + if (v.skipped > 0) " (skipped ${v.skipped})" else "", cached)
+                    }
                 }
-                setCex(item.id, Part.Ok(v))
-                val what = v?.let { "${it.name} · ${gbp(it.cash)} cash / ${gbp(it.voucher)} voucher" } ?: "no match"
-                log("cex", "$label → $what${if (cached) " (cached)" else " · ${System.currentTimeMillis() - t0} ms"}")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                setCex(item.id, failure("CeX", label, e))
-            }
-        }
-
-        if (PartKind.EBAY in parts) launch {
-            setEbay(item.id, Part.Loading)
-            val key = "ebay|${item.title}|${item.console}|${item.condition}|${c.scraper.ebaySettings(s)}".lowercase()
-            val t0 = System.currentTimeMillis()
-            try {
-                val (v, cached) = ebayCache.get(key, ttl, force, viewModelScope) {
-                    ebaySem.withPermit { c.scraper.lookupEbay(item, s) }
+                val failed = failure(kind.label, label, e)
+                patch(item.id) {
+                    when (kind) {
+                        PartKind.CEX -> it.copy(cex = failed)
+                        PartKind.EBAY -> it.copy(ebay = failed)
+                        PartKind.VINTED -> it.copy(vinted = failed)
+                    }
                 }
-                setEbay(item.id, Part.Ok(v))
-                val skipped = if (v.skipped > 0) " (skipped ${v.skipped}${if (v.multi > 0) ", ${v.multi} \"choose your game\"" else ""})" else ""
-                log("ebay", "$label → ${plural(v.sales.size, "sold listing")}$skipped${if (cached) " (cached)" else " · ${System.currentTimeMillis() - t0} ms"}")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                setEbay(item.id, failure("eBay", label, e))
             }
         }
-        Unit
     }
+
+    private fun patch(id: String, f: (GameItem) -> GameItem) = _items.update { l -> l.map { if (it.id == id) f(it) else it } }
 
     private fun failure(site: String, label: String, e: Exception): Part.Failed {
         log("error", "$site lookup failed for $label: ${short(e)}")
@@ -430,15 +456,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun setCex(id: String, p: Part<CexResult>) = _items.update { l -> l.map { if (it.id == id) it.copy(cex = p) else it } }
-    private fun setEbay(id: String, p: Part<EbayResult>) = _items.update { l -> l.map { if (it.id == id) it.copy(ebay = p) else it } }
-
     // ───────────────────────── list actions ─────────────────────────
 
     fun addManual(title: String, console: String, condition: Condition) {
         val t = title.replace(Regex("""\s+"""), " ").trim().take(140)
         if (t.isEmpty()) return
-        val item = GameItem(newId(), t, Platforms.canonical(console).take(60), condition, 1.0)
+        val item = GameItem(newId(), t, Platforms.canonical(console).take(60), condition, 1.0).loading(settings.value.sources)
         _items.update { it + item }
         viewModelScope.launch { priceItem(item) }
     }
@@ -454,26 +477,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     console = Platforms.canonical(console).take(60),
                     condition = condition,
                     confidence = 1.0,
-                    cex = Part.Loading,
-                    ebay = Part.Loading,
-                ).also { u -> updated = u }
+                    // The title changed, so old prices don't apply.
+                    cex = Part.Off,
+                    ebay = Part.Off,
+                    vinted = Part.Off,
+                ).loading(settings.value.sources).also { u -> updated = u }
             }
         }
         updated?.let { u -> viewModelScope.launch { priceItem(u, force = true) } }
     }
 
-    /** Retry one half (or the failed halves) of a game. */
+    /** Retry one source (or every source that failed) for a game. */
     fun retry(id: String, part: PartKind? = null) {
         val item = _items.value.firstOrNull { it.id == id } ?: return
-        val parts = part?.let { setOf(it) } ?: buildSet {
-            if (item.cex.isFailed) add(PartKind.CEX)
-            if (item.ebay.isFailed) add(PartKind.EBAY)
-        }.ifEmpty { PartKind.entries.toSet() }
+        val sources = settings.value.sources
+        val parts = part?.let { listOf(it) } ?: sources.filter { item.part(it).isFailed }.ifEmpty { sources }
         viewModelScope.launch { priceItem(item, force = true, parts = parts) }
     }
 
     fun retryFailed() {
-        _items.value.filter { it.cex.isFailed || it.ebay.isFailed }.forEach { retry(it.id) }
+        _items.value.filter { item -> settings.value.sources.any { item.part(it).isFailed } }.forEach { retry(it.id) }
     }
 
     fun removeItem(id: String) = _items.update { l -> l.filterNot { it.id == id } }
@@ -517,6 +540,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearCache() = viewModelScope.launch {
         cexCache.clear()
         ebayCache.clear()
+        vintedCache.clear()
         log("info", "Price cache cleared.")
         _events.trySend(UiEvent.Toast("Price cache cleared"))
     }
@@ -533,16 +557,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onBrowserClosed(cleared: Boolean) {
         browserOpen = false
         c.scraper.clearChecks()
-        val waiting = _items.value.filter { (it.cex as? Part.Failed)?.challengeUrl != null || (it.ebay as? Part.Failed)?.challengeUrl != null }
+        val waiting = _items.value
+            .map { item -> item to settings.value.sources.filter { (item.part(it) as? Part.Failed)?.challengeUrl != null } }
+            .filter { (_, parts) -> parts.isNotEmpty() }
         if (waiting.isEmpty()) return
-        log("info", (if (cleared) "Check passed" else "Browser closed") + " — retrying ${plural(waiting.size, "lookup")}.")
-        for (item in waiting) {
-            val parts = buildSet {
-                if ((item.cex as? Part.Failed)?.challengeUrl != null) add(PartKind.CEX)
-                if ((item.ebay as? Part.Failed)?.challengeUrl != null) add(PartKind.EBAY)
-            }
-            viewModelScope.launch { priceItem(item, force = true, parts = parts) }
-        }
+        log("info", (if (cleared) "Check passed" else "Browser closed") + " — retrying ${plural(waiting.size, "game")}.")
+        for ((item, parts) in waiting) viewModelScope.launch { priceItem(item, force = true, parts = parts) }
     }
 
     // ───────────────────────── history ─────────────────────────
@@ -570,21 +590,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lines = mutableListOf("Flipnizzy — bundle summary", "")
         val included = _items.value.filter { it.included }
         for (it in included) {
-            val cex = it.cex.dataOrNull()
-            val st = Pricing.ebayStats(it, s)
             val cond = if (it.condition != Condition.BOXED) " [${it.condition.label}]" else ""
             val console = if (it.console.isNotBlank()) " (${it.console})" else ""
-            val cexText = cex?.let { c -> "${gbp(c.cash)} cash / ${gbp(c.voucher)} voucher" } ?: "n/a"
-            lines += "• ${cex?.name ?: it.title}$console$cond — CeX $cexText — eBay ${st?.value?.let { v -> gbp(v) } ?: "n/a"}"
+            fun orNa(v: Double?) = if (v == null) "n/a" else gbp(v)
+            val prices = s.sources.map { kind ->
+                when (kind) {
+                    PartKind.EBAY -> "eBay ${orNa(Pricing.ebayStats(it, s)?.value)}"
+                    PartKind.CEX -> "CeX " + (it.cex.dataOrNull()?.let { c -> "${gbp(c.cash)} cash / ${gbp(c.voucher)} voucher" } ?: "n/a")
+                    PartKind.VINTED -> "Vinted asking ${orNa(Pricing.vintedStats(it, s)?.value)}"
+                }
+            }
+            lines += (listOf("• ${it.displayName}$console$cond") + prices).joinToString(" — ")
         }
         val t = Pricing.totals(included, s)
         lines += ""
-        lines += "TOTAL (${t.n} games) — CeX ${gbp(t.cash)} cash / ${gbp(t.voucher)} voucher — eBay ${gbp(t.ebay)} (${s.statLabel})"
+        val sums = s.sources.map { kind ->
+            when (kind) {
+                PartKind.EBAY -> "eBay ${gbp(t.ebay)} (${s.statLabel})"
+                PartKind.CEX -> "CeX ${gbp(t.cash)} cash / ${gbp(t.voucher)} voucher"
+                PartKind.VINTED -> "Vinted asking ${gbp(t.vinted)}"
+            }
+        }
+        lines += (listOf("TOTAL (${t.n} games)") + sums).joinToString(" — ")
         val cost = _cost.value
         val v = Pricing.verdict(t, cost, s.targetProfit)
         if (t.n > 0 && v.value > 0) lines += "Max offer for ${gbp(s.targetProfit)} profit: ${gbp(maxOf(0.0, v.maxOffer))} (via ${v.route})"
         if (cost != null) {
-            lines += "Bundle price ${gbp(cost)} → cash ${signed(t.cash - cost)}, voucher ${signed(t.voucher - cost)}, eBay ${signed(t.ebayNet - cost)}"
+            val profit = s.sources.flatMap { kind ->
+                when (kind) {
+                    PartKind.EBAY -> listOf("eBay ${signed(t.ebayNet - cost)}")
+                    PartKind.CEX -> listOf("cash ${signed(t.cash - cost)}", "voucher ${signed(t.voucher - cost)}")
+                    PartKind.VINTED -> emptyList() // asking prices, not sales
+                }
+            }
+            lines += "Bundle price ${gbp(cost)}" + if (profit.isEmpty()) "" else " → " + profit.joinToString(", ")
         }
         return lines.joinToString("\n")
     }
@@ -595,36 +634,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val str = v?.toString().orEmpty()
             return if (Regex("""[",\r\n]""").containsMatchIn(str)) "\"" + str.replace("\"", "\"\"") + "\"" else str
         }
+        // The price columns for each source, in your order: headings, a game's values, and the totals under them.
+        val headings = s.sources.flatMap { kind ->
+            when (kind) {
+                PartKind.EBAY -> listOf("eBay median", "eBay average", "eBay sales used")
+                PartKind.CEX -> listOf("CeX cash", "CeX voucher", "CeX sells")
+                PartKind.VINTED -> listOf("Vinted asking (median)", "Vinted cheapest", "Vinted listings")
+            }
+        }
+        fun prices(it: GameItem) = s.sources.flatMap { kind ->
+            when (kind) {
+                PartKind.EBAY -> Pricing.ebayStats(it, s).let { st -> listOf(money2(st?.median), money2(st?.mean), (st?.sales?.size ?: 0).toString()) }
+                PartKind.CEX -> it.cex.dataOrNull().let { c -> listOf(money2(c?.cash), money2(c?.voucher), money2(c?.sell?.takeIf { v -> v > 0 })) }
+                PartKind.VINTED -> Pricing.vintedStats(it, s).let { st -> listOf(money2(st?.value), money2(st?.low), (st?.count ?: 0).toString()) }
+            }
+        }
         val rows = mutableListOf(
-            listOf(
-                "Game", "AI read", "Console", "Condition", "In totals", "CeX cash", "CeX voucher", "CeX sells",
-                "eBay median", "eBay average", "eBay sales used", "CeX link", "eBay link",
-            ),
+            listOf("Game", "AI read", "Console", "Condition", "In totals") + headings + s.sources.map { "${it.label} link" },
         )
         for (it in _items.value) {
-            val cex = it.cex.dataOrNull()
-            val st = Pricing.ebayStats(it, s)
-            rows += listOf(
-                cex?.name ?: it.title,
-                it.title,
-                it.console,
-                it.condition.label,
-                if (it.included) "yes" else "no",
-                cex?.let { c -> money2(c.cash) }.orEmpty(),
-                cex?.let { c -> money2(c.voucher) }.orEmpty(),
-                cex?.sell?.takeIf { v -> v > 0 }?.let { v -> money2(v) }.orEmpty(),
-                money2(st?.median),
-                money2(st?.mean),
-                (st?.sales?.size ?: 0).toString(),
-                cex?.url ?: cexSearchUrl(it),
-                it.ebay.dataOrNull()?.url.orEmpty(),
-            )
+            rows += listOf(it.displayName, it.title, it.console, it.condition.label, if (it.included) "yes" else "no") +
+                prices(it) + s.sources.map { kind -> siteUrl(it, kind).orEmpty() }
         }
         val included = _items.value.filter { it.included }
         val t = Pricing.totals(included, s)
         val v = Pricing.verdict(t, _cost.value, s.targetProfit)
         rows += emptyList<String>()
-        rows += listOf("TOTAL", "", "", "", t.n.toString(), money2(t.cash), money2(t.voucher), "", money2(t.ebay))
+        rows += listOf("TOTAL", "", "", "", t.n.toString()) + s.sources.flatMap { kind ->
+            when (kind) {
+                PartKind.EBAY -> listOf(money2(t.ebay), "", "")
+                PartKind.CEX -> listOf(money2(t.cash), money2(t.voucher), "")
+                PartKind.VINTED -> listOf(money2(t.vinted), "", "")
+            }
+        }
         _cost.value?.let { rows += listOf("Bundle price", "", "", "", "", money2(it)) }
         if (t.n > 0 && v.value > 0) {
             rows += listOf("Max offer (for ${gbp(s.targetProfit)} profit via ${v.route})", "", "", "", "", money2(maxOf(0.0, v.maxOffer)))
@@ -633,13 +675,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** Vinted is quicker to ask for a bot check, so never more than this many lookups at once. */
+        private const val VINTED_AT_ONCE = 2
+
         fun newId(): String = UUID.randomUUID().toString()
         fun plural(n: Int, word: String) = "$n $word${if (n == 1) "" else "s"}"
         fun short(e: Throwable): String {
             val m = (e.message ?: e.toString()).lineSequence().first()
             return if (m.length > 160) m.take(160) + "…" else m
         }
-        fun cexSearchUrl(it: GameItem) =
-            "https://uk.webuy.com/sell/search?stext=" + android.net.Uri.encode(listOf(it.title, it.console).filter { s -> s.isNotBlank() }.joinToString(" "))
+
+        /** The page to open for a game on one site, or null if there isn't one yet. */
+        fun siteUrl(it: GameItem, kind: PartKind): String? {
+            val words = android.net.Uri.encode(listOf(it.title, it.console).filter { s -> s.isNotBlank() }.joinToString(" "))
+            return when (kind) {
+                PartKind.EBAY -> it.ebay.dataOrNull()?.url
+                PartKind.CEX -> it.cex.dataOrNull()?.url ?: "https://uk.webuy.com/sell/search?stext=$words"
+                PartKind.VINTED -> it.vinted.dataOrNull()?.url?.ifEmpty { null } ?: "https://www.vinted.co.uk/catalog?search_text=$words&catalog%5B%5D=3026"
+            }
+        }
     }
 }

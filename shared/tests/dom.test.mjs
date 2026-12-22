@@ -1,4 +1,4 @@
-// Runs the page readers in a real Chromium against mock CeX/eBay pages served at the real addresses,
+// Runs the page readers in a real Chromium against mock CeX/eBay/Vinted pages served at the real addresses,
 // injected exactly the way the apps do it. Needs Playwright:  npm i -D playwright && npx playwright install chromium
 // Skipped automatically when Playwright isn't installed (CI runs the plain-Node tests only).
 import { test } from 'node:test';
@@ -37,6 +37,9 @@ const ROUTES = {
   'https://www.ebay.co.uk/sch/error': ['ebay-error.html'],
   'https://www.ebay.co.uk/sch/challenge': ['ebay-challenge.html'],
   'https://www.ebay.co.uk/sch/empty': ['ebay-empty.html'],
+  'https://www.vinted.co.uk/catalog?search_text=Mario+Kart+8+Deluxe+Nintendo+Switch&catalog%5B%5D=3026': ['vinted-search.html'],
+  'https://www.vinted.co.uk/catalog?search_text=Nothing': ['vinted-empty.html'],
+  'https://www.vinted.co.uk/catalog?search_text=Blocked': ['vinted-challenge.html'],
 };
 
 /** Navigate, then poll read() like the apps do. */
@@ -51,7 +54,7 @@ async function lookup(page, url, kind, q) {
   return JSON.parse(await page.evaluate(call(`read(${JSON.stringify(kind)}, ${JSON.stringify(q)}, ${JSON.stringify(S)}, true)`)));
 }
 
-test('page readers on mock CeX and eBay pages', { skip: !chromium && 'Playwright not installed' }, async (t) => {
+test('page readers on mock CeX, eBay and Vinted pages', { skip: !chromium && 'Playwright not installed' }, async (t) => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   await page.addInitScript({ content: hook });
@@ -138,6 +141,27 @@ test('page readers on mock CeX and eBay pages', { skip: !chromium && 'Playwright
     assert.equal(empty.status, 'done');
     assert.equal(empty.result.sales.length, 0);
     assert.equal(empty.debug, undefined);
+  });
+
+  await t.test('Vinted: listings for sale, at the seller\'s price', async () => {
+    const url = 'https://www.vinted.co.uk/catalog?search_text=Mario+Kart+8+Deluxe+Nintendo+Switch&catalog%5B%5D=3026';
+    const r = await lookup(page, url, 'vinted', MK8);
+    assert.equal(r.status, 'done');
+    assert.equal(r.more, false);
+    assert.deepEqual(r.result.listings.map((l) => [l.price, l.condition]), [[28, 'Very good'], [25, 'Good'], [1020, 'Satisfactory']]);
+    assert.equal(r.result.listings[0].link, 'https://www.vinted.co.uk/items/1001-listing');
+    assert.equal(r.result.skipped, 3, 'case only, Switch 2 and the bundle');
+    assert.equal(r.result.url, url);
+  });
+
+  await t.test('Vinted: no results and bot check', async () => {
+    const empty = await lookup(page, 'https://www.vinted.co.uk/catalog?search_text=Nothing', 'vinted', MK8);
+    assert.equal(empty.status, 'done');
+    assert.equal(empty.more, true, 'try the title alone next');
+    assert.deepEqual(empty.result.listings, []);
+    assert.equal(empty.debug, undefined);
+    assert.equal((await lookup(page, 'https://www.vinted.co.uk/catalog?search_text=Blocked', 'vinted', MK8)).status, 'challenge');
+    assert.equal(JSON.parse(await page.evaluate(call('pageCheck()'))).status, 'challenge');
   });
 
   await t.test('pages that define their own require/module still work', async () => {

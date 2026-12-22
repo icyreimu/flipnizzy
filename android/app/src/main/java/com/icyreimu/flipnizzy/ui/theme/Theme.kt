@@ -18,6 +18,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.icyreimu.flipnizzy.core.PartKind
 
 // Flipnizzy brand: violet → cyan, from the desktop app.
 val Violet = Color(0xFF7C5CFF)
@@ -88,14 +89,22 @@ private val Light = lightColorScheme(
 data class FlipColors(
     val cex: Color,
     val ebay: Color,
+    val vinted: Color,
     val good: Color,
     val thin: Color,
     val bad: Color,
-)
+) {
+    fun source(kind: PartKind): Color = when (kind) {
+        PartKind.EBAY -> ebay
+        PartKind.CEX -> cex
+        PartKind.VINTED -> vinted
+    }
+}
 
 private val DarkFlip = FlipColors(
     cex = Color(0xFFFF4D5E),
     ebay = Color(0xFF5B8CFF),
+    vinted = Color(0xFF2DD4BF),
     good = Color(0xFF34D399),
     thin = Color(0xFFFBBF24),
     bad = Color(0xFFF87171),
@@ -103,6 +112,7 @@ private val DarkFlip = FlipColors(
 private val LightFlip = FlipColors(
     cex = Color(0xFFDC2626),
     ebay = Color(0xFF2F5FE0),
+    vinted = Color(0xFF0F766E),
     good = Color(0xFF059669),
     thin = Color(0xFFB45309),
     bad = Color(0xFFDC2626),

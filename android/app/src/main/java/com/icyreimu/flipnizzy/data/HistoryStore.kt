@@ -7,6 +7,8 @@ import com.icyreimu.flipnizzy.core.EbayResult
 import com.icyreimu.flipnizzy.core.GameItem
 import com.icyreimu.flipnizzy.core.Part
 import com.icyreimu.flipnizzy.core.Sale
+import com.icyreimu.flipnizzy.core.VintedListing
+import com.icyreimu.flipnizzy.core.VintedResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -116,6 +118,7 @@ object Codec {
         .put("included", it.included)
         .put("cex", part(it.cex) { c -> cex(c) })
         .put("ebay", part(it.ebay) { e -> ebay(e) })
+        .put("vinted", part(it.vinted) { v -> vinted(v) })
 
     private fun item(o: JSONObject): GameItem = GameItem(
         id = o.getString("id"),
@@ -126,21 +129,24 @@ object Codec {
         included = o.optBoolean("included", true),
         cex = part(o.optJSONObject("cex")) { cex(it) },
         ebay = part(o.optJSONObject("ebay")) { ebay(it) },
+        vinted = part(o.optJSONObject("vinted")) { vinted(it) },
     )
 
     private fun <T> part(p: Part<T>, enc: (T) -> JSONObject): JSONObject = when (p) {
         is Part.Ok -> JSONObject().put("status", "ok").put("data", p.data?.let(enc) ?: JSONObject.NULL)
         is Part.Failed -> JSONObject().put("status", "error").put("error", p.error)
         Part.Loading -> JSONObject().put("status", "error").put("error", "Not finished")
+        Part.Off -> JSONObject().put("status", "off")
     }
 
     private fun <T> part(o: JSONObject?, dec: (JSONObject) -> T): Part<T> {
-        if (o == null) return Part.Failed("Not finished")
+        if (o == null) return Part.Off // saved before this source existed
         return when (o.optString("status")) {
             "ok" -> {
                 val data: JSONObject? = o.optJSONObject("data")
                 Part.Ok(if (data != null) dec(data) else null)
             }
+            "off" -> Part.Off
             "error" -> Part.Failed(o.optString("error", "Not finished"))
             else -> Part.Failed("Not finished")
         }
@@ -179,6 +185,26 @@ object Codec {
             )
         }
         return EbayResult(o.optString("url"), sales, o.optInt("skipped"), o.optInt("multi"))
+    }
+
+    private fun vinted(v: VintedResult) = JSONObject()
+        .put("url", v.url).put("skipped", v.skipped)
+        .put(
+            "listings",
+            JSONArray().apply {
+                v.listings.forEach { l ->
+                    put(JSONObject().put("price", l.price).put("title", l.title).put("condition", l.condition).put("link", l.link))
+                }
+            },
+        )
+
+    private fun vinted(o: JSONObject): VintedResult {
+        val arr = o.optJSONArray("listings") ?: JSONArray()
+        val listings = (0 until arr.length()).map { i ->
+            val l = arr.getJSONObject(i)
+            VintedListing(l.optDouble("price", 0.0), l.optString("title"), l.optString("condition"), l.optString("link"))
+        }
+        return VintedResult(o.optString("url"), listings, o.optInt("skipped"))
     }
 
     private fun JSONObject.optStringOrNull(k: String): String? = if (isNull(k)) null else optString(k).takeIf { it.isNotEmpty() }

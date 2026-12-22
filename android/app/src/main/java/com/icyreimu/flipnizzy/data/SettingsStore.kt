@@ -71,6 +71,10 @@ class SettingsStore(context: Context) {
             listSort = s("listSort", d.listSort),
             concurrency = i("concurrency", d.concurrency),
             cacheMinutes = i("cacheMinutes", d.cacheMinutes),
+            sourceOrder = s("sourceOrder", d.sourceOrder),
+            useEbay = b("useEbay", d.useEbay),
+            useCex = b("useCex", d.useCex),
+            useVinted = b("useVinted", d.useVinted),
             ebayCount = i("ebayCount", d.ebayCount),
             ebayStat = s("ebayStat", d.ebayStat),
             ebayUkOnly = b("ebayUkOnly", d.ebayUkOnly),
@@ -98,6 +102,10 @@ class SettingsStore(context: Context) {
         putString("listSort", x.listSort)
         putInt("concurrency", x.concurrency)
         putInt("cacheMinutes", x.cacheMinutes)
+        putString("sourceOrder", x.sourceOrder)
+        putBoolean("useEbay", x.useEbay)
+        putBoolean("useCex", x.useCex)
+        putBoolean("useVinted", x.useVinted)
         putInt("ebayCount", x.ebayCount)
         putString("ebayStat", x.ebayStat)
         putBoolean("ebayUkOnly", x.ebayUkOnly)

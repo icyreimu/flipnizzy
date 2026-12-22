@@ -29,12 +29,20 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  grip: '<path d="M4 9h16M4 15h16"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
   update: '<circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4M12 16V8"/>',
 };
 const icon = (name) =>
   `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
+/** Price sources (eBay, CeX, Vinted): their names, and the ones that are switched on, in your order. */
+const SOURCE_LABEL = Object.fromEntries(FlipPricing.SOURCES.map((x) => [x.id, x.label]));
+const ALL_SOURCES = FlipPricing.SOURCES.map((x) => x.id);
+const sourcesOn = () => FlipPricing.sources(state.settings);
 
 const COND_LABEL = { BOXED: 'Boxed', LOOSE_CARTRIDGE: 'Cart only', LOOSE_DISC: 'Disc only' };
 const PLAT_SHORT = {
@@ -67,6 +75,7 @@ const shortDate = (d) => String(d || '').replace(new RegExp(`\\s+${thisYear}$`),
 const fmtDate = (ts) => new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const platShort = (p) => PLAT_SHORT[p] || String(p || '?').split(/\s+/).map((w) => w[0] || '').join('').slice(0, 4).toUpperCase();
 const cexSearchUrl = (it) => `https://uk.webuy.com/sell/search?stext=${encodeURIComponent([it.title, it.console].filter(Boolean).join(' '))}`;
+const vintedSearchUrl = (it) => `https://www.vinted.co.uk/catalog?${new URLSearchParams({ search_text: [it.title, it.console].filter(Boolean).join(' '), 'catalog[]': '3026' })}`;
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 // Animation frames pause while the window is hidden in the tray — fall back to a timer so totals and history still update.
 const nextFrame = (fn) => (document.hidden ? setTimeout(fn, 16) : requestAnimationFrame(fn));
@@ -272,12 +281,35 @@ function closeWhatsNew() {
 }
 
 // ───────────────────────── cards ─────────────────────────
+/** What a source found for a game, or null (nothing found, still loading, failed or switched off). */
+const found = (it, id) => (it[id].status === 'ok' && it[id].data ? it[id].data : null);
+
 function ebayStats(it) {
-  if (it.ebay.status !== 'ok' || !it.ebay.data) return null;
-  return FlipPricing.ebayStats(it.ebay.data.sales, state.settings);
+  const d = found(it, 'ebay');
+  return d && FlipPricing.ebayStats(d.sales, state.settings);
 }
 
-const displayName = (it) => (it.cex.status === 'ok' && it.cex.data && it.cex.data.name) || it.title;
+function vintedStats(it) {
+  const d = found(it, 'vinted');
+  return d && FlipPricing.vintedStats(d.listings, state.settings);
+}
+
+/** One game in the shape pricing.js wants. */
+const forPricing = (it) => ({
+  cex: found(it, 'cex'),
+  sales: (found(it, 'ebay') || {}).sales || null,
+  vinted: (found(it, 'vinted') || {}).listings || null,
+});
+
+const displayName = (it) => (found(it, 'cex') || {}).name || it.title;
+
+/** The page to open for a game on one site ('' if there isn't one yet). */
+function sourceUrl(it, id) {
+  const url = (it[id].data && it[id].data.url) || '';
+  if (id === 'cex') return url || cexSearchUrl(it);
+  if (id === 'vinted') return url || vintedSearchUrl(it);
+  return url;
+}
 
 const HUMAN_LABEL = { signin: 'Sign in', challenge: 'Solve', blocked: 'Open eBay' };
 function errRow(p, part) {
@@ -287,8 +319,58 @@ function errRow(p, part) {
   return `<span class="err">${icon('alert')}<span class="err-text">${esc(p.error)}</span>${human}<button type="button" class="retry" data-action="retry" data-part="${part}">Retry</button></span>`;
 }
 
+function cexRow(it) {
+  const cex = found(it, 'cex');
+  if (!cex) return '<span class="muted">Not found on CeX</span>';
+  return `<span class="pchip cash"><i>Cash</i>${gbp(cex.cash)}</span><span class="pchip voucher"><i>Voucher</i>${gbp(cex.voucher)}</span>`
+    + (cex.sell ? `<span class="pchip sell"><i>CeX sells</i>${gbp(cex.sell)}</span>` : '');
+}
+
+function ebayRow(it) {
+  const st = ebayStats(it);
+  const ed = found(it, 'ebay');
+  const skipped = (ed && ed.skipped) || 0;
+  const skipTip = skipped
+    ? `Ignored ${plural(skipped, 'sold listing')} that weren't a clean sale of this game${ed.multi ? ` — ${ed.multi} were "choose your game" listings` : ''}`
+    : '';
+  if (!st || !st.sales.length) {
+    return `<span class="muted"${skipTip ? ` title="${esc(skipTip)}"` : ''}>No recent sold listings${skipped ? ` · ${skipped} skipped` : ''}</span>`;
+  }
+  const sales = st.sales.map((sale, i) => {
+    const tip = [
+      sale.title || 'Open sold listing',
+      sale.postage ? `+£${sale.postage.toFixed(2)} postage` : '',
+      sale.bestOffer ? 'Best offer accepted — real price may be lower' : '',
+    ].filter(Boolean).join(' · ');
+    return `<button type="button" class="sale${sale.bestOffer ? ' bo' : ''}" data-action="sale" data-idx="${i}" title="${esc(tip)}">${gbp(sale.price)}${sale.date ? `<em>${esc(shortDate(sale.date))}</em>` : ''}</button>`;
+  }).join('');
+  const skipNote = skipped ? `<span class="skip" title="${esc(skipTip)}">${skipped} skipped</span>` : '';
+  return `${sales}<span class="stat">${state.settings.ebayStat === 'mean' ? 'avg' : 'median'} <b>${gbp(st.value)}</b>${skipNote}</span>`;
+}
+
+function vintedRow(it) {
+  const st = vintedStats(it);
+  if (!st || !st.count) return '<span class="muted">None for sale right now</span>';
+  const cheapest = st.listings.map((l, i) => `<button type="button" class="sale" data-action="listing" data-idx="${i}" title="${esc([l.title, l.condition].filter(Boolean).join(' · '))}">${gbp(l.price)}</button>`).join('');
+  return `${cheapest}<span class="stat vinted" title="The middle asking price of the ${plural(st.count, 'matching listing')} for sale now. Vinted doesn't show what things sold for.">asking <b>${gbp(st.value)}</b><span class="skip">${st.count} for sale</span></span>`;
+}
+
+const SOURCE_ROW = { ebay: ebayRow, cex: cexRow, vinted: vintedRow };
+const SKELETON = { ebay: 'w2', cex: 'w1', vinted: 'w2' };
+
+function sourceRow(it, id) {
+  const p = it[id];
+  let html;
+  if (p.status === 'loading') html = `<span class="skel ${SKELETON[id]}"></span>`;
+  else if (p.status === 'error') html = errRow(p, id);
+  else if (p.status === 'off') html = `<span class="muted">Not looked up</span><button type="button" class="btn small" data-action="retry" data-part="${id}">Look up</button>`;
+  else html = SOURCE_ROW[id](it);
+  return `<div class="row"><span class="src ${id}">${SOURCE_LABEL[id]}</span>${html}</div>`;
+}
+
 function cardHTML(it) {
-  const cex = it.cex.status === 'ok' ? it.cex.data : null;
+  const on = sourcesOn();
+  const cex = found(it, 'cex');
   const name = cex ? cex.name : it.title;
   const plat = it.console || (cex && cex.platform) || '';
   const titleTip = cex && cex.name.toLowerCase() !== it.title.toLowerCase() ? `AI read: ${it.title}` : name;
@@ -298,53 +380,19 @@ function cardHTML(it) {
   if (it.condition !== 'BOXED') chips.push(`<span class="chip cond">${COND_LABEL[it.condition] || it.condition}</span>`);
   if (it.confidence < 0.6) chips.push(`<span class="chip warn" title="The AI wasn't sure about this one — check the title">${icon('alert')}Check</span>`);
 
-  let cexRow;
-  if (it.cex.status === 'loading') cexRow = '<span class="skel w1"></span>';
-  else if (it.cex.status === 'error') cexRow = errRow(it.cex, 'cex');
-  else if (!cex) cexRow = '<span class="muted">Not found on CeX</span>';
-  else {
-    cexRow = `<span class="pchip cash"><i>Cash</i>${gbp(cex.cash)}</span><span class="pchip voucher"><i>Voucher</i>${gbp(cex.voucher)}</span>`;
-    if (cex.sell) cexRow += `<span class="pchip sell"><i>CeX sells</i>${gbp(cex.sell)}</span>`;
-  }
-
-  let ebayRow;
-  const st = ebayStats(it);
-  const ed = it.ebay.status === 'ok' ? it.ebay.data : null;
-  const skipped = (ed && ed.skipped) || 0;
-  const skipTip = skipped
-    ? `Ignored ${plural(skipped, 'sold listing')} that weren't a clean sale of this game${ed.multi ? ` — ${ed.multi} were "choose your game" listings` : ''}`
-    : '';
-  if (it.ebay.status === 'loading') ebayRow = '<span class="skel w2"></span>';
-  else if (it.ebay.status === 'error') ebayRow = errRow(it.ebay, 'ebay');
-  else if (!st || !st.sales.length) {
-    ebayRow = `<span class="muted"${skipTip ? ` title="${esc(skipTip)}"` : ''}>No recent sold listings${skipped ? ` · ${skipped} skipped` : ''}</span>`;
-  } else {
-    ebayRow = st.sales.map((sale, i) => {
-      const tip = [
-        sale.title || 'Open sold listing',
-        sale.postage ? `+£${sale.postage.toFixed(2)} postage` : '',
-        sale.bestOffer ? 'Best offer accepted — real price may be lower' : '',
-      ].filter(Boolean).join(' · ');
-      return `<button type="button" class="sale${sale.bestOffer ? ' bo' : ''}" data-action="sale" data-idx="${i}" title="${esc(tip)}">${gbp(sale.price)}${sale.date ? `<em>${esc(shortDate(sale.date))}</em>` : ''}</button>`;
-    }).join('');
-    const skipNote = skipped ? `<span class="skip" title="${esc(skipTip)}">${skipped} skipped</span>` : '';
-    ebayRow += `<span class="stat">${state.settings.ebayStat === 'mean' ? 'avg' : 'median'} <b>${gbp(st.value)}</b>${skipNote}</span>`;
-  }
-
   const img = cex && cex.image ? `<img src="${esc(cex.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
-  const ebayUrl = it.ebay.data && it.ebay.data.url;
+  const first = on.includes('cex') ? 'cex' : on[0]; // the picture is CeX's
+  const links = on.map((id) => `<button type="button" class="pill ${id}" data-action="open" data-part="${id}" title="${id === 'ebay' ? 'Open eBay sold search' : `Open on ${SOURCE_LABEL[id]}`}"${sourceUrl(it, id) ? '' : ' disabled'}>${SOURCE_LABEL[id]} ${icon('ext')}</button>`);
 
   return `
-    <button type="button" class="thumb" data-action="open-cex" title="Open on CeX"><span class="ph">${esc(platShort(plat))}</span>${img}</button>
+    <button type="button" class="thumb" data-action="open" data-part="${first}" title="Open on ${SOURCE_LABEL[first]}"><span class="ph">${esc(platShort(plat))}</span>${img}</button>
     <div class="info">
       <div class="title-row"><span class="title" title="${esc(titleTip)}">${esc(name)}</span>${chips.join('')}</div>
-      <div class="row"><span class="src cex">CeX</span>${cexRow}</div>
-      <div class="row"><span class="src ebay">eBay</span>${ebayRow}</div>
+      ${on.map((id) => sourceRow(it, id)).join('')}
     </div>
     <div class="actions">
       <label class="mini-switch" title="Include in totals"><input type="checkbox" data-action="include"${it.included ? ' checked' : ''}><span></span></label>
-      <button type="button" class="pill cex" data-action="open-cex" title="Open on CeX">CeX ${icon('ext')}</button>
-      <button type="button" class="pill ebay" data-action="open-ebay" title="Open eBay sold search"${ebayUrl ? '' : ' disabled'}>eBay ${icon('ext')}</button>
+      ${links.join('')}
       <button type="button" class="ib" data-action="edit" title="Fix the title and search again">${icon('edit')}</button>
       <button type="button" class="ib" data-action="copy" title="Copy title">${icon('copy')}</button>
       <button type="button" class="ib danger" data-action="remove" title="Remove">${icon('x')}</button>
@@ -368,7 +416,7 @@ function editHTML(it) {
 function renderItem(it) {
   it.el.classList.toggle('editing', it.editing);
   it.el.classList.toggle('excluded', !it.included);
-  it.el.classList.toggle('nomatch', it.cex.status === 'ok' && !it.cex.data);
+  it.el.classList.toggle('nomatch', sourcesOn().includes('cex') && it.cex.status === 'ok' && !it.cex.data);
   it.el.innerHTML = it.editing ? editHTML(it) : cardHTML(it);
 }
 
@@ -382,7 +430,8 @@ function ensureSession() {
   return state.session;
 }
 
-function addItem(raw, preset = {}) {
+/** Adds a game. Its prices come from preset (a saved scan), or load for the sources in parts. */
+function addItem(raw, preset = {}, parts = []) {
   if (state.items.has(raw.id)) return;
   const it = {
     id: raw.id,
@@ -392,10 +441,9 @@ function addItem(raw, preset = {}) {
     confidence: raw.confidence ?? 1,
     included: preset.included ?? true,
     editing: false,
-    cex: preset.cex || { status: 'loading' },
-    ebay: preset.ebay || { status: 'loading' },
     el: document.createElement('article'),
   };
+  for (const id of ALL_SOURCES) it[id] = preset[id] || { status: parts.includes(id) ? 'loading' : 'off' };
   it.el.className = 'card';
   it.el.dataset.id = it.id;
   state.items.set(it.id, it);
@@ -425,10 +473,13 @@ function clearItems({ cancel = false } = {}) {
   setCost(null);
 }
 
-/** Looks a game up again. parts = ['cex'] or ['ebay'] redoes only that half. */
+/** Looks a game up again. parts = ['cex'] etc. redoes only that source. */
 function research(it, parts = null) {
-  const which = parts && parts.length ? parts : ['cex', 'ebay'];
-  if (!parts) it.confidence = 1;
+  const which = parts && parts.length ? parts : sourcesOn();
+  if (!parts) {
+    it.confidence = 1;
+    for (const id of ALL_SOURCES) it[id] = { status: 'off' }; // the title changed, so old prices don't apply
+  }
   it.editing = false;
   for (const p of which) it[p] = { status: 'loading' };
   renderItem(it);
@@ -440,7 +491,7 @@ function research(it, parts = null) {
 function retryWaitingOnBrowser({ cleared } = {}) {
   let n = 0;
   for (const it of state.items.values()) {
-    const parts = ['cex', 'ebay'].filter((p) => it[p].status === 'error' && it[p].humanUrl);
+    const parts = sourcesOn().filter((p) => it[p].status === 'error' && it[p].humanUrl);
     if (!parts.length) continue;
     research(it, parts);
     n++;
@@ -451,12 +502,21 @@ function retryWaitingOnBrowser({ cleared } = {}) {
 function retryFailed() {
   let n = 0;
   for (const it of state.items.values()) {
-    const parts = ['cex', 'ebay'].filter((p) => it[p].status === 'error');
+    const parts = sourcesOn().filter((p) => it[p].status === 'error');
     if (!parts.length) continue;
     research(it, parts);
     n++;
   }
   if (n) toast(`Retrying ${plural(n, 'game')}…`);
+}
+
+/** Prices the games on screen from a source that was just switched on. */
+function lookUpNew(before) {
+  const added = sourcesOn().filter((id) => !before.includes(id));
+  for (const it of state.items.values()) {
+    const parts = added.filter((id) => it[id].status === 'off');
+    if (parts.length && !it.editing) research(it, parts);
+  }
 }
 
 function saveEdit(it) {
@@ -480,12 +540,17 @@ function onListClick(e) {
       if (sale && sale.link) api.openExternal(sale.link);
       break;
     }
-    case 'open-cex':
-      api.openExternal((it.cex.data && it.cex.data.url) || cexSearchUrl(it));
+    case 'listing': {
+      const st = vintedStats(it);
+      const listing = st && st.listings[Number(btn.dataset.idx)];
+      if (listing && listing.link) api.openExternal(listing.link);
       break;
-    case 'open-ebay':
-      if (it.ebay.data && it.ebay.data.url) api.openExternal(it.ebay.data.url);
+    }
+    case 'open': {
+      const url = sourceUrl(it, btn.dataset.part);
+      if (url) api.openExternal(url);
       break;
+    }
     case 'copy':
       api.copyText(displayName(it));
       toast('Title copied');
@@ -526,12 +591,17 @@ function onListClick(e) {
 
 // ───────────────────────── sorting ─────────────────────────
 function sortValue(it, key) {
-  const cex = it.cex.status === 'ok' ? it.cex.data : null;
-  const st = ebayStats(it);
+  const on = sourcesOn();
+  const cex = on.includes('cex') ? found(it, 'cex') : null;
+  const st = on.includes('ebay') ? ebayStats(it) : null;
   const ebay = st && st.value != null ? st.value : -1;
   const cash = cex ? cex.cash || 0 : -1;
   if (key === 'ebay') return ebay;
   if (key === 'cash') return cash;
+  if (key === 'vinted') {
+    const v = on.includes('vinted') ? vintedStats(it) : null;
+    return v && v.value != null ? v.value : -1;
+  }
   return Math.max(ebay, cash, cex ? cex.voucher || 0 : -1); // best value
 }
 
@@ -553,21 +623,32 @@ function applySort() {
 }
 
 // ───────────────────────── totals & verdict ─────────────────────────
+/** Puts the footer totals and the sort choices in line with the sources you use. */
+function applySources() {
+  const on = sourcesOn();
+  const box = $('#tot-list');
+  for (const id of FlipPricing.sourceOrder(state.settings)) {
+    for (const el of $$(`[data-source="${id}"]`, box)) {
+      el.hidden = !on.includes(id);
+      box.append(el);
+    }
+  }
+  for (const o of $$('#list-sort option[data-source]')) o.hidden = !on.includes(o.dataset.source);
+}
+
 function computeTotals() {
   const games = [];
   let pending = 0;
   let pendingAll = 0;
   let failed = 0;
+  const on = sourcesOn();
   for (const it of state.items.values()) {
-    const loading = it.cex.status === 'loading' || it.ebay.status === 'loading';
+    const loading = on.some((id) => it[id].status === 'loading');
     if (loading) pendingAll++;
-    if (it.cex.status === 'error' || it.ebay.status === 'error') failed++;
+    if (on.some((id) => it[id].status === 'error')) failed++;
     if (!it.included) continue;
     if (loading) pending++;
-    games.push({
-      cex: it.cex.status === 'ok' && it.cex.data ? it.cex.data : null,
-      sales: it.ebay.status === 'ok' && it.ebay.data ? it.ebay.data.sales : null,
-    });
+    games.push(forPricing(it));
   }
   const t = FlipPricing.totals(games, state.settings);
   return { ...t, total: state.items.size, pending, pendingAll, failed };
@@ -606,7 +687,7 @@ function renderVerdict(t) {
   const offer = Math.max(0, v.maxOffer);
   const busy = t.pending ? ' · pricing…' : '';
   el.hidden = false;
-  el.title = `Max offer = best route (${v.route}, ${gbp(v.value)}) minus your ${gbp(s.targetProfit)} target profit. Change the target in Settings → eBay & profit.`;
+  el.title = `Max offer = best route (${v.route}, ${gbp(v.value)}) minus your ${gbp(s.targetProfit)} target profit. Change the target in Settings → Prices & profit.`;
   if (state.cost == null) {
     el.className = 'verdict offer';
     el.innerHTML = `<span class="v-title">${offer > 0 ? `Pay up to ${gbp(offer)}` : 'No profit at your target'}</span>`
@@ -640,17 +721,18 @@ function renderTotals() {
   animateNumber($('#tot-cash .value'), t.cash);
   animateNumber($('#tot-voucher .value'), t.voucher);
   animateNumber($('#tot-ebay .value'), t.ebay);
+  animateNumber($('#tot-vinted .value'), t.vinted);
   $('#tot-ebay-stat').textContent = s.ebayStat === 'mean' ? 'average' : 'median';
   $('#tot-count').innerHTML = `<b>${t.n}</b> game${t.n === 1 ? '' : 's'}${t.pending ? `<br>${t.pending} pricing…` : ''}`;
 
   const hasCost = state.cost != null && t.n > 0;
-  const routes = [
-    ['#tot-cash', t.cash, ''],
-    ['#tot-voucher', t.voucher, ''],
-    ['#tot-ebay', t.ebayNet, Math.abs(t.ebayNet - t.ebay) > 0.004 ? `net ${gbp(t.ebayNet)}` : ''],
-  ];
+  const routes = {
+    ebay: [['#tot-ebay', t.ebayNet, Math.abs(t.ebayNet - t.ebay) > 0.004 ? `net ${gbp(t.ebayNet)}` : '']],
+    cex: [['#tot-cash', t.cash, ''], ['#tot-voucher', t.voucher, '']],
+    vinted: [], // asking prices, so never a profit or the best route
+  };
   let best = null;
-  for (const [sel, value, note] of routes) {
+  for (const [sel, value, note] of sourcesOn().flatMap((id) => routes[id])) {
     const el = $(sel);
     const parts = note ? [note] : [];
     if (hasCost) {
@@ -681,7 +763,7 @@ function snapshot(t) {
     thumb: s.thumb || '',
     notes: s.notes || '',
     cost: state.cost,
-    totals: { n: t.n, cash: t.cash, voucher: t.voucher, ebay: t.ebay },
+    totals: { n: t.n, cash: t.cash, voucher: t.voucher, ebay: t.ebay, vinted: t.vinted, sources: sourcesOn() },
     items: [...state.items.values()].map((it) => ({
       id: it.id,
       title: it.title,
@@ -689,8 +771,7 @@ function snapshot(t) {
       condition: it.condition,
       confidence: it.confidence,
       included: it.included,
-      cex: partSnapshot(it.cex),
-      ebay: partSnapshot(it.ebay),
+      ...Object.fromEntries(ALL_SOURCES.map((id) => [id, partSnapshot(it[id])])),
     })),
   };
 }
@@ -732,17 +813,19 @@ function renderHistory() {
     const names = entryNames(e);
     const count = names.length;
     const tt = e.totals || {};
+    const saved = tt.sources || ['ebay', 'cex']; // which sources that scan used
+    const nums = {
+      ebay: `<span class="pchip ebay-t"><i>eBay</i>${gbp(tt.ebay)}</span>`,
+      cex: `<span class="pchip cash"><i>Cash</i>${gbp(tt.cash)}</span><span class="pchip voucher"><i>Voucher</i>${gbp(tt.voucher)}</span>`,
+      vinted: `<span class="pchip vinted-t"><i>Vinted asking</i>${gbp(tt.vinted)}</span>`,
+    };
     return `
       <div class="h-row" data-id="${esc(e.id)}">
         ${e.thumb ? `<img src="${esc(e.thumb)}" alt="">` : '<div class="h-thumb"></div>'}
         <div class="h-info">
           <div class="h-title">${esc(names.slice(0, 3).join(' · '))}${count > 3 ? ` +${count - 3} more` : ''}</div>
           <div class="h-meta">${esc(fmtDate(e.createdAt || e.savedAt))} · ${count} game${count === 1 ? '' : 's'}${e.cost != null ? ` · price ${gbp(e.cost)}` : ''}</div>
-          <div class="h-nums">
-            <span class="pchip cash"><i>Cash</i>${gbp(tt.cash)}</span>
-            <span class="pchip voucher"><i>Voucher</i>${gbp(tt.voucher)}</span>
-            <span class="pchip ebay-t"><i>eBay</i>${gbp(tt.ebay)}</span>
-          </div>
+          <div class="h-nums">${FlipPricing.sourceOrder(state.settings).filter((id) => saved.includes(id)).map((id) => nums[id]).join('')}</div>
         </div>
         <div class="actions">
           <button type="button" class="btn" data-h="open">Open</button>
@@ -756,7 +839,7 @@ function restoreEntry(entry) {
   api.cancelScan();
   clearItems();
   state.session = { id: entry.id, createdAt: entry.createdAt, thumb: entry.thumb || '', notes: entry.notes || '' };
-  for (const raw of entry.items || []) addItem(raw, { cex: raw.cex, ebay: raw.ebay, included: raw.included });
+  for (const raw of entry.items || []) addItem(raw, raw);
   setCost(entry.cost == null ? null : Number(entry.cost));
   if (entry.thumb) {
     $('#scan-info').hidden = false;
@@ -787,22 +870,38 @@ async function onHistoryClick(e) {
 }
 
 // ───────────────────────── summary & CSV ─────────────────────────
+const gbpOrNa = (st) => (st && st.value != null ? gbp(st.value) : 'n/a');
+
 function summaryText() {
   const s = state.settings;
   const lines = [`${APP_NAME} — bundle summary`, ''];
   for (const it of state.items.values()) {
     if (!it.included) continue;
-    const cex = it.cex.status === 'ok' ? it.cex.data : null;
-    const st = ebayStats(it);
     const cond = it.condition !== 'BOXED' ? ` [${COND_LABEL[it.condition]}]` : '';
-    lines.push(`• ${cex ? cex.name : it.title}${it.console ? ` (${it.console})` : ''}${cond} — CeX ${cex ? `${gbp(cex.cash)} cash / ${gbp(cex.voucher)} voucher` : 'n/a'} — eBay ${st && st.value != null ? gbp(st.value) : 'n/a'}`);
+    const price = {
+      ebay: () => gbpOrNa(ebayStats(it)),
+      cex: () => { const c = found(it, 'cex'); return c ? `${gbp(c.cash)} cash / ${gbp(c.voucher)} voucher` : 'n/a'; },
+      vinted: () => `asking ${gbpOrNa(vintedStats(it))}`,
+    };
+    lines.push([`• ${displayName(it)}${it.console ? ` (${it.console})` : ''}${cond}`, ...sourcesOn().map((id) => `${SOURCE_LABEL[id]} ${price[id]()}`)].join(' — '));
   }
   const t = computeTotals();
-  lines.push('', `TOTAL (${t.n} games) — CeX ${gbp(t.cash)} cash / ${gbp(t.voucher)} voucher — eBay ${gbp(t.ebay)} (${s.ebayStat === 'mean' ? 'average' : 'median'})`);
+  const total = {
+    ebay: `eBay ${gbp(t.ebay)} (${s.ebayStat === 'mean' ? 'average' : 'median'})`,
+    cex: `CeX ${gbp(t.cash)} cash / ${gbp(t.voucher)} voucher`,
+    vinted: `Vinted asking ${gbp(t.vinted)}`,
+  };
+  lines.push('', [`TOTAL (${t.n} games)`, ...sourcesOn().map((id) => total[id])].join(' — '));
   const v = FlipPricing.verdict(t, state.cost, s.targetProfit);
   if (t.n && v.value > 0) lines.push(`Max offer for ${gbp(s.targetProfit)} profit: ${gbp(Math.max(0, v.maxOffer))} (via ${v.route})`);
   if (state.cost != null) {
-    lines.push(`Bundle price ${gbp(state.cost)} → cash ${signed(t.cash - state.cost)}, voucher ${signed(t.voucher - state.cost)}, eBay ${signed(t.ebayNet - state.cost)}`);
+    const profit = {
+      ebay: [`eBay ${signed(t.ebayNet - state.cost)}`],
+      cex: [`cash ${signed(t.cash - state.cost)}`, `voucher ${signed(t.voucher - state.cost)}`],
+      vinted: [],
+    };
+    const parts = sourcesOn().flatMap((id) => profit[id]);
+    lines.push(`Bundle price ${gbp(state.cost)}${parts.length ? ` → ${parts.join(', ')}` : ''}`);
   }
   return lines.join('\n');
 }
@@ -813,31 +912,44 @@ const csvCell = (v) => {
 };
 const money2 = (n) => (Number.isFinite(n) ? n.toFixed(2) : '');
 
+/** The CSV's price columns for each source: heading, value for a game, and the total for the bottom row. */
+const CSV_COLUMNS = {
+  ebay: [
+    ['eBay median', (it) => money2((ebayStats(it) || {}).median), (t) => money2(t.ebay)],
+    ['eBay average', (it) => money2((ebayStats(it) || {}).mean)],
+    ['eBay sales used', (it) => (ebayStats(it) || { sales: [] }).sales.length],
+  ],
+  cex: [
+    ['CeX cash', (it) => money2((found(it, 'cex') || {}).cash), (t) => money2(t.cash)],
+    ['CeX voucher', (it) => money2((found(it, 'cex') || {}).voucher), (t) => money2(t.voucher)],
+    ['CeX sells', (it) => money2((found(it, 'cex') || {}).sell || null)],
+  ],
+  vinted: [
+    ['Vinted asking (median)', (it) => money2((vintedStats(it) || {}).value), (t) => money2(t.vinted)],
+    ['Vinted cheapest', (it) => money2((vintedStats(it) || {}).low)],
+    ['Vinted listings', (it) => (vintedStats(it) || { count: 0 }).count],
+  ],
+};
+
 function toCsv() {
-  const rows = [['Game', 'AI read', 'Console', 'Condition', 'In totals', 'CeX cash', 'CeX voucher', 'CeX sells', 'eBay median', 'eBay average', 'eBay sales used', 'CeX link', 'eBay link']];
+  const on = sourcesOn();
+  const columns = on.flatMap((id) => CSV_COLUMNS[id]);
+  const rows = [['Game', 'AI read', 'Console', 'Condition', 'In totals', ...columns.map((c) => c[0]), ...on.map((id) => `${SOURCE_LABEL[id]} link`)]];
   for (const it of state.items.values()) {
-    const cex = it.cex.status === 'ok' ? it.cex.data : null;
-    const st = ebayStats(it);
     rows.push([
-      cex ? cex.name : it.title,
+      displayName(it),
       it.title,
       it.console,
       COND_LABEL[it.condition] || it.condition,
       it.included ? 'yes' : 'no',
-      cex ? money2(cex.cash) : '',
-      cex ? money2(cex.voucher) : '',
-      cex && cex.sell ? money2(cex.sell) : '',
-      st ? money2(st.median) : '',
-      st ? money2(st.mean) : '',
-      st ? st.sales.length : 0,
-      (cex && cex.url) || cexSearchUrl(it),
-      (it.ebay.data && it.ebay.data.url) || '',
+      ...columns.map((c) => c[1](it)),
+      ...on.map((id) => sourceUrl(it, id)),
     ]);
   }
   const t = computeTotals();
   const v = FlipPricing.verdict(t, state.cost, state.settings.targetProfit);
   rows.push([]);
-  rows.push(['TOTAL', '', '', '', t.n, money2(t.cash), money2(t.voucher), '', money2(t.ebay)]);
+  rows.push(['TOTAL', '', '', '', t.n, ...columns.map((c) => (c[2] ? c[2](t) : ''))]);
   if (state.cost != null) rows.push(['Bundle price', '', '', '', '', money2(state.cost)]);
   if (t.n && v.value > 0) rows.push([`Max offer (for ${gbp(state.settings.targetProfit)} profit via ${v.route})`, '', '', '', '', money2(Math.max(0, v.maxOffer))]);
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
@@ -863,34 +975,33 @@ function notifyScanDone({ ids, listingPrice, errors }) {
   const s = state.settings;
   const items = (ids || []).map((id) => state.items.get(id)).filter(Boolean);
   if (!items.length) return;
-  const games = items.map((it) => ({
-    name: displayName(it),
-    cex: it.cex.status === 'ok' && it.cex.data ? it.cex.data : null,
-    sales: it.ebay.status === 'ok' && it.ebay.data ? it.ebay.data.sales : null,
-  }));
+  const on = sourcesOn();
+  const games = items.map((it) => ({ name: displayName(it), value: sortValue(it, 'value'), ...forPricing(it) }));
   const t = FlipPricing.totals(games, s);
   const v = FlipPricing.verdict(t, listingPrice ?? null, s.targetProfit);
   const best = games
-    .map((g) => {
-      const st = g.sales ? FlipPricing.ebayStats(g.sales, s) : null;
-      const value = Math.max(g.cex ? g.cex.cash || 0 : 0, g.cex ? g.cex.voucher || 0 : 0, st && st.value != null ? st.value : 0);
-      return { name: g.name, value };
-    })
     .filter((g) => g.value > 0)
     .sort((a, b) => b.value - a.value);
   const count = plural(items.length, 'game');
   const priced = v.value > 0;
-  api.setTraySummary(clip(`Last: ${count} · ${priced ? `up to ${gbp(v.value)} via ${v.route}` : 'no prices found'}`, 100));
+  const asking = !priced && t.vinted > 0; // only Vinted had anything
+  const none = asking ? `asking ${gbp(t.vinted)} on Vinted` : 'no prices found';
+  api.setTraySummary(clip(`Last: ${count} · ${priced ? `up to ${gbp(v.value)} via ${v.route}` : none}`, 100));
 
   let title;
-  if (!priced) title = `${count} — no prices found`;
+  if (!priced) title = `${count} — ${none}`;
   else if (v.kind) title = `${v.title} ${signed(v.profit)} · ${count}`;
   else title = `${count} priced — worth up to ${gbp(v.value)}`;
   const offer = gbp(Math.max(0, v.maxOffer));
   const net = Math.abs(t.ebayNet - t.ebay) > 0.004 ? ` (${gbp(t.ebayNet)} net)` : '';
   const lines = [];
   if (priced) {
-    lines.push(`CeX ${gbp(t.cash)} cash · ${gbp(t.voucher)} voucher · eBay ${gbp(t.ebay)}${net}`);
+    const sums = {
+      ebay: `eBay ${gbp(t.ebay)}${net}`,
+      cex: `CeX ${gbp(t.cash)} cash · ${gbp(t.voucher)} voucher`,
+      vinted: `Vinted asking ${gbp(t.vinted)}`,
+    };
+    lines.push(on.map((id) => sums[id]).join(' · '));
     lines.push(v.kind
       ? `Listed ${gbp(listingPrice)} · best via ${v.route} · max offer ${offer}`
       : `Pay up to ${offer} for ${gbp(s.targetProfit)} profit via ${v.route}`);
@@ -943,12 +1054,18 @@ async function deviceText() {
 }
 
 function gameLine(it) {
-  const cex = it.cex.status === 'ok' ? (it.cex.data ? `CeX ${gbp(it.cex.data.cash)} cash / ${gbp(it.cex.data.voucher)} voucher (${it.cex.data.name})` : 'no CeX match')
-    : it.cex.status === 'error' ? `CeX error: ${it.cex.error}` : 'CeX pending';
-  const st = ebayStats(it);
-  const ebay = it.ebay.status === 'ok' ? (st && st.value != null ? `eBay ${gbp(st.value)} from ${st.sales.length} sold` : 'no eBay sales')
-    : it.ebay.status === 'error' ? `eBay error: ${it.ebay.error}` : 'eBay pending';
-  return `${it.title} · ${it.console || '?'} · ${COND_LABEL[it.condition] || it.condition} — ${cex}; ${ebay}`;
+  const say = {
+    ebay: () => { const st = ebayStats(it); return st && st.value != null ? `eBay ${gbp(st.value)} from ${st.sales.length} sold` : 'no eBay sales'; },
+    cex: () => { const c = found(it, 'cex'); return c ? `CeX ${gbp(c.cash)} cash / ${gbp(c.voucher)} voucher (${c.name})` : 'no CeX match'; },
+    vinted: () => { const st = vintedStats(it); return st && st.count ? `Vinted asking ${gbp(st.value)} from ${st.count} for sale` : 'none on Vinted'; },
+  };
+  const line = (id) => {
+    const p = it[id];
+    if (p.status === 'ok') return say[id]();
+    if (p.status === 'error') return `${SOURCE_LABEL[id]} error: ${p.error}`;
+    return `${SOURCE_LABEL[id]} ${p.status === 'off' ? 'not looked up' : 'pending'}`;
+  };
+  return `${it.title} · ${it.console || '?'} · ${COND_LABEL[it.condition] || it.condition} — ${sourcesOn().map(line).join('; ')}`;
 }
 
 function setReportShot(dataUrl) {
@@ -1092,6 +1209,7 @@ function openSettings(tab) {
     if (el.type === 'checkbox') el.checked = Boolean(v);
     else el.value = v ?? '';
   }
+  fillSourceList();
   const key = $('#s-apikey');
   key.value = '';
   key.type = 'password';
@@ -1124,14 +1242,85 @@ async function saveSettingsForm(e) {
   }
   const apiKey = $('#s-apikey').value.trim();
   if (apiKey) patch.apiKey = apiKey;
+  const before = sourcesOn();
   state.settings = await api.saveSettings(patch);
   applyTheme();
   syncModeSeg();
   fillHints();
+  applySources();
   renderAll();
+  lookUpNew(before);
   renderUpdatePane();
   closeSettings();
   toast('Settings saved');
+}
+
+// ── price sources: switch them on or off, drag to choose what comes first ──
+const sourceRows = () => $$('#source-list [data-source]');
+
+/** Puts the rows in the saved order; the switches fill in like every other setting. */
+function fillSourceList() {
+  const list = $('#source-list');
+  for (const id of FlipPricing.sourceOrder(state.settings)) list.append($(`[data-source="${id}"]`, list));
+  sourceOrderChanged();
+  for (const el of $$('[data-for-source]')) el.hidden = !sourcesOn().includes(el.dataset.forSource);
+}
+
+function sourceOrderChanged() {
+  $('#s-source-order').value = sourceRows().map((r) => r.dataset.source).join(',');
+}
+
+function moveSource(row, by) {
+  const rows = sourceRows();
+  const to = rows.indexOf(row) + by;
+  if (to < 0 || to >= rows.length) return;
+  // Move the neighbour, not the row: a row that leaves the page loses the mouse and the keyboard focus.
+  if (by < 0) row.after(rows[to]);
+  else row.before(rows[to]);
+  sourceOrderChanged();
+}
+
+function wireSourceList() {
+  const list = $('#source-list');
+  list.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.toggle')) return; // the switch isn't a handle
+    const row = e.target.closest('[data-source]');
+    if (!row) return;
+    e.preventDefault();
+    $('.grip', row).focus();
+    let startY = e.clientY;
+    row.classList.add('dragging');
+    row.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      // Once it's past the middle of its neighbour, swap places and carry on from there.
+      for (const [near, by] of [[row.previousElementSibling, -1], [row.nextElementSibling, 1]]) {
+        if (!near || by * (ev.clientY - startY) <= near.offsetHeight / 2) continue;
+        const was = row.offsetTop;
+        moveSource(row, by);
+        startY += row.offsetTop - was;
+        break;
+      }
+      row.style.transform = `translateY(${ev.clientY - startY}px)`;
+    };
+    const end = () => {
+      row.removeEventListener('pointermove', move);
+      row.classList.remove('dragging');
+      row.style.transform = '';
+    };
+    row.addEventListener('pointermove', move);
+    row.addEventListener('lostpointercapture', end, { once: true });
+  });
+  list.addEventListener('keydown', (e) => {
+    const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!by || !e.target.closest('.grip')) return;
+    e.preventDefault();
+    moveSource(e.target.closest('[data-source]'), by);
+  });
+  list.addEventListener('change', (e) => {
+    if ($$('input[type="checkbox"]', list).some((c) => c.checked)) return;
+    e.target.checked = true;
+    toast('Keep at least one price source on');
+  });
 }
 
 async function loadModels() {
@@ -1169,6 +1358,7 @@ async function browserAction(action) {
   const labels = {
     login: 'Opening eBay sign-in…',
     cex: 'Opening CeX…',
+    vinted: 'Opening Vinted…',
     restart: 'Lookup windows restarted',
   };
   toast(labels[action] || 'Working…');
@@ -1315,6 +1505,7 @@ function wire() {
     k.type = k.type === 'password' ? 'text' : 'password';
   });
   $('#s-load-models').addEventListener('click', loadModels);
+  wireSourceList();
   $('#s-clear-cache').addEventListener('click', async () => {
     await api.clearCache();
     toast('Price cache cleared');
@@ -1450,9 +1641,9 @@ function listen() {
   });
   api.onScanDone(notifyScanDone);
   api.onBrowserClosed(retryWaitingOnBrowser);
-  api.onItemsAdd(({ items }) => {
+  api.onItemsAdd(({ items, parts }) => {
     ensureSession();
-    for (const it of items) addItem(it);
+    for (const it of items) addItem(it, {}, parts);
     scheduleTotals();
   });
   api.onItemUpdate(({ id, part, data, error, humanUrl, humanReason }) => {
@@ -1487,6 +1678,7 @@ function listen() {
   for (const entry of boot.logs) addLog(entry);
   listen();
   renderUpdate();
+  applySources();
   renderTotals();
 
   if (!state.settings.apiKeySet) openSettings('ai');

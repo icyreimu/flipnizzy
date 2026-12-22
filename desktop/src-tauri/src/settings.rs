@@ -1,5 +1,6 @@
 //! Settings: settings.json in the app's data folder; the Gemini key lives in the OS credential store.
 
+use crate::scraper::Kind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fs;
@@ -58,6 +59,12 @@ pub struct Settings {
     pub list_sort: String,
     pub concurrency: f64,
     pub cache_minutes: f64,
+    /// Which order prices are shown in ("ebay,cex,vinted"), and which sites are looked up at all.
+    pub source_order: String,
+    pub use_ebay: bool,
+    pub use_cex: bool,
+    /// Off until you want it: Vinted only has asking prices.
+    pub use_vinted: bool,
     pub ebay_count: f64,
     pub ebay_stat: String,
     pub ebay_uk_only: bool,
@@ -99,6 +106,10 @@ impl Default for Settings {
             list_sort: "scan".into(),
             concurrency: 3.0,
             cache_minutes: 30.0,
+            source_order: "ebay,cex,vinted".into(),
+            use_ebay: true,
+            use_cex: true,
+            use_vinted: false,
             ebay_count: 5.0,
             ebay_stat: "median".into(),
             ebay_uk_only: true,
@@ -158,7 +169,11 @@ impl Settings {
         self.image_detail = pick(&self.image_detail, &["high", "medium", "low"], "low");
         self.theme = pick(&self.theme, &["dark", "light", "system"], "dark");
         self.ebay_stat = pick(&self.ebay_stat, &["median", "mean"], "median");
-        self.list_sort = pick(&self.list_sort, &["scan", "value", "ebay", "cash", "name"], "scan");
+        self.list_sort = pick(&self.list_sort, &["scan", "value", "ebay", "cash", "vinted", "name"], "scan");
+        self.source_order = self.all_sources().iter().map(|k| k.id()).collect::<Vec<_>>().join(",");
+        if !(self.use_ebay || self.use_cex || self.use_vinted) {
+            self.use_ebay = true;
+        }
         self.model = self.model.trim().to_string();
         if self.model.is_empty() {
             self.model = DEFAULT_MODEL.into();
@@ -167,6 +182,27 @@ impl Settings {
 
     pub fn concurrency(&self) -> usize {
         self.concurrency as usize
+    }
+
+    /// Every price source in your order (same rules as sourceOrder() in pricing.js).
+    fn all_sources(&self) -> Vec<Kind> {
+        let mut order: Vec<Kind> = Vec::new();
+        for k in self.source_order.split(',').filter_map(|id| Kind::parse(id.trim())).chain(Kind::ALL) {
+            if !order.contains(&k) {
+                order.push(k);
+            }
+        }
+        order
+    }
+
+    /// The price sources that are switched on, in your order.
+    pub fn sources(&self) -> Vec<Kind> {
+        let on = |k: &Kind| match k {
+            Kind::Ebay => self.use_ebay,
+            Kind::Cex => self.use_cex,
+            Kind::Vinted => self.use_vinted,
+        };
+        self.all_sources().into_iter().filter(on).collect()
     }
 
     /// The eBay filters, in the shape flip-scraper.js expects.
@@ -337,5 +373,19 @@ mod tests {
         assert_eq!(next.ebay_count, 10.0);
         assert_eq!(next.hotkeys.snip, "Ctrl+Alt+S");
         assert_eq!(next.hotkeys.toggle_pause, "Alt+Shift+P");
+    }
+
+    /// The same cases as the window (pricing.js) and Android: shared/tests/pricing-golden.json.
+    #[test]
+    fn price_sources_match_the_shared_rules() {
+        let golden: Value = serde_json::from_str(include_str!("../../../shared/tests/pricing-golden.json")).unwrap();
+        for case in golden["sources"].as_array().unwrap() {
+            let next = Settings::default().apply_patch(case["settings"].as_object().unwrap());
+            let on: Vec<&str> = next.sources().iter().map(|k| k.id()).collect();
+            assert_eq!(serde_json::json!(on), case["on"], "{case}");
+            let order: Vec<&str> = next.source_order.split(',').collect();
+            assert_eq!(serde_json::json!(order), case["order"], "{case}");
+        }
+        assert_eq!(Settings::default().sources(), vec![Kind::Ebay, Kind::Cex]);
     }
 }

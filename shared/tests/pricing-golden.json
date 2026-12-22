@@ -1,5 +1,84 @@
 {
  "_comment": "Golden answers from shared/runtime/pricing.js. Desktop (pricing.test.mjs) and Android (PricingParityTest.kt) must both reproduce them. Regenerate with: node shared/tests/make-pricing-golden.cjs",
+ "sources": [
+  {
+   "settings": {},
+   "order": [
+    "ebay",
+    "cex",
+    "vinted"
+   ],
+   "on": [
+    "ebay",
+    "cex"
+   ]
+  },
+  {
+   "settings": {
+    "sourceOrder": "cex,ebay,vinted",
+    "useVinted": true
+   },
+   "order": [
+    "cex",
+    "ebay",
+    "vinted"
+   ],
+   "on": [
+    "cex",
+    "ebay",
+    "vinted"
+   ]
+  },
+  {
+   "settings": {
+    "sourceOrder": " vinted , nonsense,vinted",
+    "useEbay": false,
+    "useCex": true,
+    "useVinted": true
+   },
+   "order": [
+    "vinted",
+    "ebay",
+    "cex"
+   ],
+   "on": [
+    "vinted",
+    "cex"
+   ]
+  },
+  {
+   "settings": {
+    "sourceOrder": "",
+    "useEbay": true,
+    "useCex": false,
+    "useVinted": false
+   },
+   "order": [
+    "ebay",
+    "cex",
+    "vinted"
+   ],
+   "on": [
+    "ebay"
+   ]
+  },
+  {
+   "settings": {
+    "sourceOrder": "cex",
+    "useEbay": false,
+    "useCex": false,
+    "useVinted": false
+   },
+   "order": [
+    "cex",
+    "ebay",
+    "vinted"
+   ],
+   "on": [
+    "ebay"
+   ]
+  }
+ ],
  "settings": [
   {
    "ebayCount": 5,
@@ -21,6 +100,28 @@
    "ebayIncludePostage": true,
    "ebayFeePct": 5,
    "ebayPostageCost": 0.75
+  },
+  {
+   "ebayCount": 2,
+   "ebayStat": "median",
+   "ebayIncludePostage": false,
+   "ebayFeePct": 0,
+   "ebayPostageCost": 0,
+   "sourceOrder": "vinted,ebay,cex",
+   "useEbay": true,
+   "useCex": false,
+   "useVinted": true
+  },
+  {
+   "ebayCount": 5,
+   "ebayStat": "median",
+   "ebayIncludePostage": false,
+   "ebayFeePct": 0,
+   "ebayPostageCost": 0,
+   "sourceOrder": "cex,vinted,ebay",
+   "useEbay": false,
+   "useCex": true,
+   "useVinted": true
   }
  ],
  "bundles": [
@@ -62,7 +163,21 @@
      "cash": 3,
      "voucher": 5
     },
-    "sales": null
+    "sales": null,
+    "vinted": [
+     {
+      "price": 8
+     },
+     {
+      "price": 5
+     },
+     {
+      "price": 6.5
+     },
+     {
+      "price": 20
+     }
+    ]
    },
    {
     "cex": null,
@@ -105,13 +220,25 @@
       "price": 26.7,
       "postage": null
      }
+    ],
+    "vinted": [
+     {
+      "price": 22
+     },
+     {
+      "price": 18
+     },
+     {
+      "price": 30
+     }
     ]
    }
   ],
   [
    {
     "cex": null,
-    "sales": []
+    "sales": [],
+    "vinted": []
    },
    {
     "cex": null,
@@ -175,13 +302,30 @@
      "value": 10.995000000000001
     }
    ],
+   "vinted": [
+    null,
+    {
+     "shown": [
+      5,
+      6.5,
+      8,
+      20
+     ],
+     "count": 4,
+     "low": 5,
+     "value": 7.25
+    },
+    null
+   ],
    "totals": {
     "n": 3,
     "cash": 21,
     "voucher": 29,
     "ebay": 41.335,
     "ebayNet": 41.335,
-    "ebayCount": 2
+    "ebayCount": 2,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -377,13 +521,27 @@
      "value": 25
     }
    ],
+   "vinted": [
+    {
+     "shown": [
+      18,
+      22,
+      30
+     ],
+     "count": 3,
+     "low": 18,
+     "value": 22
+    }
+   ],
    "totals": {
     "n": 1,
     "cash": 12,
     "voucher": 16,
     "ebay": 25,
     "ebayNet": 25,
-    "ebayCount": 1
+    "ebayCount": 1,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -580,13 +738,24 @@
     },
     null
    ],
+   "vinted": [
+    {
+     "shown": [],
+     "count": 0,
+     "low": null,
+     "value": null
+    },
+    null
+   ],
    "totals": {
     "n": 2,
     "cash": 0,
     "voucher": 0,
     "ebay": 0,
     "ebayNet": 0,
-    "ebayCount": 0
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -775,13 +944,16 @@
    "settings": 0,
    "bundle": 3,
    "stats": [],
+   "vinted": [],
    "totals": {
     "n": 0,
     "cash": 0,
     "voucher": 0,
     "ebay": 0,
     "ebayNet": 0,
-    "ebayCount": 0
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -984,13 +1156,29 @@
      "value": 12.245000000000001
     }
    ],
+   "vinted": [
+    null,
+    {
+     "shown": [
+      5,
+      6.5,
+      8
+     ],
+     "count": 4,
+     "low": 5,
+     "value": 7.25
+    },
+    null
+   ],
    "totals": {
     "n": 3,
     "cash": 21,
     "voucher": 29,
     "ebay": 38.905,
     "ebayNet": 30.925159999999998,
-    "ebayCount": 2
+    "ebayCount": 2,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -1186,13 +1374,27 @@
      "value": 25.046666666666667
     }
    ],
+   "vinted": [
+    {
+     "shown": [
+      18,
+      22,
+      30
+     ],
+     "count": 3,
+     "low": 18,
+     "value": 22
+    }
+   ],
    "totals": {
     "n": 1,
     "cash": 12,
     "voucher": 16,
     "ebay": 25.046666666666667,
     "ebayNet": 20.340693333333334,
-    "ebayCount": 1
+    "ebayCount": 1,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -1389,13 +1591,24 @@
     },
     null
    ],
+   "vinted": [
+    {
+     "shown": [],
+     "count": 0,
+     "low": null,
+     "value": null
+    },
+    null
+   ],
    "totals": {
     "n": 2,
     "cash": 0,
     "voucher": 0,
     "ebay": 0,
     "ebayNet": 0,
-    "ebayCount": 0
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -1584,13 +1797,16 @@
    "settings": 1,
    "bundle": 3,
    "stats": [],
+   "vinted": [],
    "totals": {
     "n": 0,
     "cash": 0,
     "voucher": 0,
     "ebay": 0,
     "ebayNet": 0,
-    "ebayCount": 0
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -1793,13 +2009,30 @@
      "value": 12.245000000000001
     }
    ],
+   "vinted": [
+    null,
+    {
+     "shown": [
+      5,
+      6.5,
+      8,
+      20
+     ],
+     "count": 4,
+     "low": 5,
+     "value": 7.25
+    },
+    null
+   ],
    "totals": {
     "n": 3,
     "cash": 21,
     "voucher": 29,
     "ebay": 39.91,
     "ebayNet": 36.4145,
-    "ebayCount": 2
+    "ebayCount": 2,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -1995,13 +2228,27 @@
      "value": 26.14
     }
    ],
+   "vinted": [
+    {
+     "shown": [
+      18,
+      22,
+      30
+     ],
+     "count": 3,
+     "low": 18,
+     "value": 22
+    }
+   ],
    "totals": {
     "n": 1,
     "cash": 12,
     "voucher": 16,
     "ebay": 26.14,
     "ebayNet": 24.083,
-    "ebayCount": 1
+    "ebayCount": 1,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -2198,13 +2445,24 @@
     },
     null
    ],
+   "vinted": [
+    {
+     "shown": [],
+     "count": 0,
+     "low": null,
+     "value": null
+    },
+    null
+   ],
    "totals": {
     "n": 2,
     "cash": 0,
     "voucher": 0,
     "ebay": 0,
     "ebayNet": 0,
-    "ebayCount": 0
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {
@@ -2393,13 +2651,1721 @@
    "settings": 2,
    "bundle": 3,
    "stats": [],
+   "vinted": [],
    "totals": {
     "n": 0,
     "cash": 0,
     "voucher": 0,
     "ebay": 0,
     "ebayNet": 0,
-    "ebayCount": 0
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
+   },
+   "verdicts": [
+    {
+     "cost": null,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": 0,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 0,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 0,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    }
+   ]
+  },
+  {
+   "settings": 3,
+   "bundle": 0,
+   "stats": [
+    {
+     "used": 2,
+     "median": 26,
+     "mean": 26,
+     "value": 26
+    },
+    null,
+    {
+     "used": 2,
+     "median": 10.995000000000001,
+     "mean": 10.995000000000001,
+     "value": 10.995000000000001
+    }
+   ],
+   "vinted": [
+    null,
+    {
+     "shown": [
+      5,
+      6.5
+     ],
+     "count": 4,
+     "low": 5,
+     "value": 7.25
+    },
+    null
+   ],
+   "totals": {
+    "n": 3,
+    "cash": 0,
+    "voucher": 0,
+    "ebay": 36.995000000000005,
+    "ebayNet": 36.995000000000005,
+    "ebayCount": 2,
+    "vinted": 7.25,
+    "vintedCount": 1
+   },
+   "verdicts": [
+    {
+     "cost": null,
+     "target": 0,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 36.995000000000005,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 31.995000000000005,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 24.495000000000005,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": 0,
+     "target": 0,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 36.995000000000005,
+     "profit": 36.995000000000005,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 0,
+     "target": 5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 31.995000000000005,
+     "profit": 36.995000000000005,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 0,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 24.495000000000005,
+     "profit": 36.995000000000005,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 0,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 36.995000000000005,
+     "profit": 26.995000000000005,
+     "pct": 270,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 31.995000000000005,
+     "profit": 26.995000000000005,
+     "pct": 270,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 24.495000000000005,
+     "profit": 26.995000000000005,
+     "pct": 270,
+     "kind": "good"
+    },
+    {
+     "cost": 25,
+     "target": 0,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 36.995000000000005,
+     "profit": 11.995000000000005,
+     "pct": 48,
+     "kind": "good"
+    },
+    {
+     "cost": 25,
+     "target": 5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 31.995000000000005,
+     "profit": 11.995000000000005,
+     "pct": 48,
+     "kind": "good"
+    },
+    {
+     "cost": 25,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 24.495000000000005,
+     "profit": 11.995000000000005,
+     "pct": 48,
+     "kind": "thin"
+    },
+    {
+     "cost": 40,
+     "target": 0,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 36.995000000000005,
+     "profit": -3.0049999999999955,
+     "pct": -8,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 31.995000000000005,
+     "profit": -3.0049999999999955,
+     "pct": -8,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 24.495000000000005,
+     "profit": -3.0049999999999955,
+     "pct": -8,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 0,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 36.995000000000005,
+     "profit": -963.005,
+     "pct": -96,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 31.995000000000005,
+     "profit": -963.005,
+     "pct": -96,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 36.995000000000005,
+     "maxOffer": 24.495000000000005,
+     "profit": -963.005,
+     "pct": -96,
+     "kind": "bad"
+    }
+   ]
+  },
+  {
+   "settings": 3,
+   "bundle": 1,
+   "stats": [
+    {
+     "used": 2,
+     "median": 24.5,
+     "mean": 24.5,
+     "value": 24.5
+    }
+   ],
+   "vinted": [
+    {
+     "shown": [
+      18,
+      22
+     ],
+     "count": 3,
+     "low": 18,
+     "value": 22
+    }
+   ],
+   "totals": {
+    "n": 1,
+    "cash": 0,
+    "voucher": 0,
+    "ebay": 24.5,
+    "ebayNet": 24.5,
+    "ebayCount": 1,
+    "vinted": 22,
+    "vintedCount": 1
+   },
+   "verdicts": [
+    {
+     "cost": null,
+     "target": 0,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 24.5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 19.5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 12,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": 0,
+     "target": 0,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 24.5,
+     "profit": 24.5,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 0,
+     "target": 5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 19.5,
+     "profit": 24.5,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 0,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 12,
+     "profit": 24.5,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 0,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 24.5,
+     "profit": 14.5,
+     "pct": 145,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 19.5,
+     "profit": 14.5,
+     "pct": 145,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 12,
+     "profit": 14.5,
+     "pct": 145,
+     "kind": "good"
+    },
+    {
+     "cost": 25,
+     "target": 0,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 24.5,
+     "profit": -0.5,
+     "pct": -2,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 19.5,
+     "profit": -0.5,
+     "pct": -2,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 12,
+     "profit": -0.5,
+     "pct": -2,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 0,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 24.5,
+     "profit": -15.5,
+     "pct": -39,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 19.5,
+     "profit": -15.5,
+     "pct": -39,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 12,
+     "profit": -15.5,
+     "pct": -39,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 0,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 24.5,
+     "profit": -975.5,
+     "pct": -98,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 19.5,
+     "profit": -975.5,
+     "pct": -98,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 12.5,
+     "route": "eBay",
+     "value": 24.5,
+     "maxOffer": 12,
+     "profit": -975.5,
+     "pct": -98,
+     "kind": "bad"
+    }
+   ]
+  },
+  {
+   "settings": 3,
+   "bundle": 2,
+   "stats": [
+    {
+     "used": 0,
+     "median": null,
+     "mean": null,
+     "value": null
+    },
+    null
+   ],
+   "vinted": [
+    {
+     "shown": [],
+     "count": 0,
+     "low": null,
+     "value": null
+    },
+    null
+   ],
+   "totals": {
+    "n": 2,
+    "cash": 0,
+    "voucher": 0,
+    "ebay": 0,
+    "ebayNet": 0,
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
+   },
+   "verdicts": [
+    {
+     "cost": null,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": 0,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 0,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 0,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    }
+   ]
+  },
+  {
+   "settings": 3,
+   "bundle": 3,
+   "stats": [],
+   "vinted": [],
+   "totals": {
+    "n": 0,
+    "cash": 0,
+    "voucher": 0,
+    "ebay": 0,
+    "ebayNet": 0,
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
+   },
+   "verdicts": [
+    {
+     "cost": null,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": 0,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 0,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 0,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    }
+   ]
+  },
+  {
+   "settings": 4,
+   "bundle": 0,
+   "stats": [
+    {
+     "used": 5,
+     "median": 30.34,
+     "mean": 30.856,
+     "value": 30.34
+    },
+    null,
+    {
+     "used": 2,
+     "median": 10.995000000000001,
+     "mean": 10.995000000000001,
+     "value": 10.995000000000001
+    }
+   ],
+   "vinted": [
+    null,
+    {
+     "shown": [
+      5,
+      6.5,
+      8,
+      20
+     ],
+     "count": 4,
+     "low": 5,
+     "value": 7.25
+    },
+    null
+   ],
+   "totals": {
+    "n": 3,
+    "cash": 21,
+    "voucher": 29,
+    "ebay": 0,
+    "ebayNet": 0,
+    "ebayCount": 0,
+    "vinted": 7.25,
+    "vintedCount": 1
+   },
+   "verdicts": [
+    {
+     "cost": null,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 29,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 24,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 16.5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": 0,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 29,
+     "profit": 29,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 0,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 24,
+     "profit": 29,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 0,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 16.5,
+     "profit": 29,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 29,
+     "profit": 19,
+     "pct": 190,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 24,
+     "profit": 19,
+     "pct": 190,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 16.5,
+     "profit": 19,
+     "pct": 190,
+     "kind": "good"
+    },
+    {
+     "cost": 25,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 29,
+     "profit": 4,
+     "pct": 16,
+     "kind": "good"
+    },
+    {
+     "cost": 25,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 24,
+     "profit": 4,
+     "pct": 16,
+     "kind": "thin"
+    },
+    {
+     "cost": 25,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 16.5,
+     "profit": 4,
+     "pct": 16,
+     "kind": "thin"
+    },
+    {
+     "cost": 40,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 29,
+     "profit": -11,
+     "pct": -28,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 24,
+     "profit": -11,
+     "pct": -28,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 16.5,
+     "profit": -11,
+     "pct": -28,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 29,
+     "profit": -971,
+     "pct": -97,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 24,
+     "profit": -971,
+     "pct": -97,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 29,
+     "maxOffer": 16.5,
+     "profit": -971,
+     "pct": -97,
+     "kind": "bad"
+    }
+   ]
+  },
+  {
+   "settings": 4,
+   "bundle": 1,
+   "stats": [
+    {
+     "used": 5,
+     "median": 25,
+     "mean": 25.368000000000002,
+     "value": 25
+    }
+   ],
+   "vinted": [
+    {
+     "shown": [
+      18,
+      22,
+      30
+     ],
+     "count": 3,
+     "low": 18,
+     "value": 22
+    }
+   ],
+   "totals": {
+    "n": 1,
+    "cash": 12,
+    "voucher": 16,
+    "ebay": 0,
+    "ebayNet": 0,
+    "ebayCount": 0,
+    "vinted": 22,
+    "vintedCount": 1
+   },
+   "verdicts": [
+    {
+     "cost": null,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 16,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 11,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 3.5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": 0,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 16,
+     "profit": 16,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 0,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 11,
+     "profit": 16,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 0,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 3.5,
+     "profit": 16,
+     "pct": null,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 16,
+     "profit": 6,
+     "pct": 60,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 11,
+     "profit": 6,
+     "pct": 60,
+     "kind": "good"
+    },
+    {
+     "cost": 10,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 3.5,
+     "profit": 6,
+     "pct": 60,
+     "kind": "thin"
+    },
+    {
+     "cost": 25,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 16,
+     "profit": -9,
+     "pct": -36,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 11,
+     "profit": -9,
+     "pct": -36,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 3.5,
+     "profit": -9,
+     "pct": -36,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 16,
+     "profit": -24,
+     "pct": -60,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 11,
+     "profit": -24,
+     "pct": -60,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 3.5,
+     "profit": -24,
+     "pct": -60,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 0,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 16,
+     "profit": -984,
+     "pct": -98,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 11,
+     "profit": -984,
+     "pct": -98,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 12.5,
+     "route": "CeX voucher",
+     "value": 16,
+     "maxOffer": 3.5,
+     "profit": -984,
+     "pct": -98,
+     "kind": "bad"
+    }
+   ]
+  },
+  {
+   "settings": 4,
+   "bundle": 2,
+   "stats": [
+    {
+     "used": 0,
+     "median": null,
+     "mean": null,
+     "value": null
+    },
+    null
+   ],
+   "vinted": [
+    {
+     "shown": [],
+     "count": 0,
+     "low": null,
+     "value": null
+    },
+    null
+   ],
+   "totals": {
+    "n": 2,
+    "cash": 0,
+    "voucher": 0,
+    "ebay": 0,
+    "ebayNet": 0,
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
+   },
+   "verdicts": [
+    {
+     "cost": null,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": null,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": null,
+     "pct": null,
+     "kind": null
+    },
+    {
+     "cost": 0,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 0,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 0,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": 0,
+     "pct": null,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 10,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -10,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 25,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -25,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 40,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -40,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 0,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": 0,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -5,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    },
+    {
+     "cost": 1000,
+     "target": 12.5,
+     "route": "CeX cash",
+     "value": 0,
+     "maxOffer": -12.5,
+     "profit": -1000,
+     "pct": -100,
+     "kind": "bad"
+    }
+   ]
+  },
+  {
+   "settings": 4,
+   "bundle": 3,
+   "stats": [],
+   "vinted": [],
+   "totals": {
+    "n": 0,
+    "cash": 0,
+    "voucher": 0,
+    "ebay": 0,
+    "ebayNet": 0,
+    "ebayCount": 0,
+    "vinted": 0,
+    "vintedCount": 0
    },
    "verdicts": [
     {

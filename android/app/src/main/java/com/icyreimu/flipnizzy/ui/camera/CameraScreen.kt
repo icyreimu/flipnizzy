@@ -571,7 +571,7 @@ private fun PermissionCard(permanentlyDenied: Boolean, onAllow: () -> Unit, onPi
             Text("Scan games with your camera", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Point it at a pile of games, a shelf, or a listing on another screen. Flipnizzy reads every title and prices it on CeX and eBay.",
+                "Point it at a pile of games, a shelf, or a listing on another screen. Flipnizzy reads every title and looks up what it's worth.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

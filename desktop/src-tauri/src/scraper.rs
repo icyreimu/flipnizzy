@@ -1,4 +1,4 @@
-//! Reads CeX and eBay with hidden WebView2 windows ("tabs") — a real Edge engine, so the sites see a
+//! Reads CeX, eBay and Vinted with hidden WebView2 windows ("tabs") — a real Edge engine, so the sites see a
 //! normal browser. All site knowledge is in shared/runtime/scraper (the same files Android uses):
 //! this module only opens pages, runs `FlipScraper.read()` and waits.
 
@@ -21,26 +21,34 @@ const CEX_HOOK_JS: &str = include_str!("../../../shared/runtime/scraper/cex-hook
 pub enum Kind {
     Cex,
     Ebay,
+    Vinted,
 }
 
 impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::Ebay, Kind::Cex, Kind::Vinted];
+
+    pub fn parse(id: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.id() == id)
+    }
     pub fn id(self) -> &'static str {
         match self {
             Kind::Cex => "cex",
             Kind::Ebay => "ebay",
+            Kind::Vinted => "vinted",
         }
     }
     pub fn site(self) -> &'static str {
         match self {
             Kind::Cex => "CeX",
             Kind::Ebay => "eBay",
+            Kind::Vinted => "Vinted",
         }
     }
     /// How long a page may keep "loading" once it has appeared, and how long a bot check may take to clear itself.
     fn waits(self) -> (Duration, Duration) {
         match self {
             // A real check rarely clears in a hidden window, so show it to the person quickly.
-            Kind::Cex => (Duration::from_secs(9), Duration::from_secs(6)),
+            Kind::Cex | Kind::Vinted => (Duration::from_secs(9), Duration::from_secs(6)),
             Kind::Ebay => (Duration::from_secs(8), Duration::from_secs(6)),
         }
     }
@@ -88,7 +96,7 @@ pub struct Scraper {
 fn check_message(kind: Kind) -> String {
     match kind {
         Kind::Cex => "CeX is checking you're not a bot — it usually clears by itself in the window that opened.".into(),
-        Kind::Ebay => "eBay is showing a bot check — complete it in the window that opened.".into(),
+        Kind::Ebay | Kind::Vinted => format!("{} is showing a bot check — complete it in the window that opened.", kind.site()),
     }
 }
 
@@ -205,7 +213,8 @@ impl Scraper {
         Ok(TabGuard { scraper: self, kind, label, win })
     }
 
-    /// Looks a game up. CeX → { result: match | null, via }, eBay → { result: { url, sales, skipped, multi }, debug? }.
+    /// Looks a game up. CeX → { result: match | null, via }, eBay → { result: { url, sales, skipped, multi }, debug? },
+    /// Vinted → { result: { url, listings, skipped }, debug? }.
     pub async fn lookup(&self, app: &AppHandle, kind: Kind, q: &Value, s: &Value) -> Result<Value, LookupError> {
         if let Some(url) = self.waiting.lock().unwrap().get(&kind).cloned() {
             return Err(LookupError::Human { url, reason: "challenge", message: check_message(kind) });
@@ -219,8 +228,9 @@ impl Scraper {
         let mut last = json!({ "status": "done", "result": null });
         for (i, url) in urls.iter().enumerate() {
             let r = self.visit(&tab.win, kind, url, q, s).await?;
-            let found = !r["result"].is_null();
-            if kind == Kind::Cex && !found && i + 1 < urls.len() {
+            // CeX says "no match" with null, Vinted with more: true (eBay only has one page to try).
+            let found = !r["result"].is_null() && r["more"] != true;
+            if !found && i + 1 < urls.len() {
                 last = r; // nothing for "title console" — try the title alone
                 continue;
             }

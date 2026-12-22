@@ -1,16 +1,15 @@
 //! Everything the window can ask the app to do (window.api in ui/api.js).
 
 use crate::scan::{self, Item};
+use crate::scraper::Kind;
 use crate::settings;
 use crate::state::{self, emit, log, AppState};
 use crate::updater::{self, UpdateInfo};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, State};
-use tokio::sync::Semaphore;
 
 fn platform() -> &'static str {
     // The window was written against Node's names.
@@ -66,8 +65,7 @@ pub async fn save_settings(app: AppHandle, patch: Map<String, Value>) -> Value {
         let _ = w.set_theme(theme(&next.theme));
     }
     if prev.concurrency != next.concurrency {
-        *st.cex_limit.write().unwrap() = Arc::new(Semaphore::new(next.concurrency()));
-        *st.ebay_limit.write().unwrap() = Arc::new(Semaphore::new(next.concurrency()));
+        st.set_concurrency(next.concurrency());
     }
     if prev.hotkeys != next.hotkeys {
         crate::actions::register_hotkeys(&app);
@@ -144,9 +142,10 @@ pub fn add_item(app: AppHandle, item: Item) -> Option<String> {
     if item.title.is_empty() {
         return None;
     }
-    emit(&app, "items:add", json!({ "scanId": null, "items": [item] }));
+    let parts = state::state(&app).settings().sources();
+    emit(&app, "items:add", json!({ "scanId": null, "items": [item], "parts": scan::ids(&parts) }));
     let id = item.id.clone();
-    scan::research(&app, item, [true, true]);
+    scan::research(&app, item, parts);
     Some(id)
 }
 
@@ -158,7 +157,7 @@ pub struct ResearchArgs {
     parts: Vec<String>,
 }
 
-/// Look a game up again (after an edit or Retry). parts = ["cex"] or ["ebay"] redoes only that half.
+/// Look a game up again (after an edit or Retry). parts = ["cex"] etc. redoes only that source.
 #[tauri::command]
 pub fn research(app: AppHandle, item: ResearchArgs) {
     let id = item.item.id.clone();
@@ -167,8 +166,10 @@ pub fn research(app: AppHandle, item: ResearchArgs) {
     if it.title.is_empty() {
         return;
     }
-    let all = item.parts.is_empty();
-    let parts = [all || item.parts.iter().any(|p| p == "cex"), all || item.parts.iter().any(|p| p == "ebay")];
+    let mut parts: Vec<Kind> = item.parts.iter().filter_map(|p| Kind::parse(p)).collect();
+    if parts.is_empty() {
+        parts = state::state(&app).settings().sources();
+    }
     scan::research(&app, it, parts);
 }
 
@@ -197,6 +198,7 @@ pub async fn browser_action(app: AppHandle, action: String) -> Value {
     let res = match action.as_str() {
         "login" => crate::scraper::open_browser(&app, "https://signin.ebay.co.uk/"),
         "cex" => crate::scraper::open_browser(&app, "https://uk.webuy.com/"),
+        "vinted" => crate::scraper::open_browser(&app, "https://www.vinted.co.uk/"),
         "restart" => {
             st.scraper.reset(&app);
             log(&app, "info", "Lookup windows restarted.");
@@ -255,8 +257,9 @@ pub fn qr_svg(text: String) -> Result<String, String> {
 
 #[tauri::command]
 pub fn clear_cache(app: AppHandle, st: State<'_, AppState>) {
-    st.cex_cache.clear();
-    st.ebay_cache.clear();
+    for kind in Kind::ALL {
+        st.cache(kind).clear();
+    }
     log(&app, "info", "Price cache cleared.");
 }
 

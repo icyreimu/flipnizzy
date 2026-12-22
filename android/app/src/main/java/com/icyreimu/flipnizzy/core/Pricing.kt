@@ -29,6 +29,21 @@ object Pricing {
     fun ebayStats(item: GameItem, s: Settings): EbayStats? =
         (item.ebay as? Part.Ok)?.data?.let { ebayStats(it.sales, s) }
 
+    data class VintedStats(val listings: List<VintedListing>, val count: Int, val low: Double?, val value: Double?)
+
+    /**
+     * Vinted figures for one game from the listings that are up now. These are asking prices, not sales:
+     * value is the median of every match, and listings are the cheapest few (what you'd be up against).
+     */
+    fun vintedStats(listings: List<VintedListing>?, s: Settings): VintedStats {
+        val all = listings.orEmpty()
+        val cheapest = all.sortedBy { it.price } // stable: ties keep Vinted's order
+        return VintedStats(cheapest.take(s.ebayCount), all.size, cheapest.firstOrNull()?.price, median(all.map { it.price }))
+    }
+
+    fun vintedStats(item: GameItem, s: Settings): VintedStats? =
+        item.vinted.dataOrNull()?.let { vintedStats(it.listings, s) }
+
     data class Totals(
         val n: Int,
         val cash: Double,
@@ -36,29 +51,38 @@ object Pricing {
         val ebay: Double,
         val ebayNet: Double,
         val ebayCount: Int,
+        val vinted: Double = 0.0,
+        val vintedCount: Int = 0,
     )
 
-    /** Only the games counted in the totals. */
+    /** Only the games counted in the totals. Sources that are switched off count for nothing. */
     fun totals(items: List<GameItem>, s: Settings): Totals {
         var cash = 0.0
         var voucher = 0.0
         var ebay = 0.0
         var ebayCount = 0
+        var vinted = 0.0
+        var vintedCount = 0
+        val on = s.sources
         for (it in items) {
-            it.cex.dataOrNull()?.let { c ->
+            if (PartKind.CEX in on) it.cex.dataOrNull()?.let { c ->
                 cash += c.cash
                 voucher += c.voucher
             }
-            it.ebay.dataOrNull()?.let { e ->
+            if (PartKind.EBAY in on) it.ebay.dataOrNull()?.let { e ->
                 val v = ebayStats(e.sales, s).value
                 if (v != null) {
                     ebay += v
                     ebayCount++
                 }
             }
+            if (PartKind.VINTED in on) vintedStats(it, s)?.value?.let { v ->
+                vinted += v
+                vintedCount++
+            }
         }
         val ebayNet = ebay * (1 - s.ebayFeePct / 100) - s.ebayPostageCost * ebayCount
-        return Totals(items.size, cash, voucher, ebay, ebayNet, ebayCount)
+        return Totals(items.size, cash, voucher, ebay, ebayNet, ebayCount, vinted, vintedCount)
     }
 
     enum class Kind(val title: String) { GOOD("Good flip"), THIN("Thin margin"), BAD("Pass") }
@@ -72,7 +96,7 @@ object Pricing {
         val kind: Kind? = null,
     )
 
-    /** Best selling route, the most you can pay for the target profit, and (with a price) the verdict. */
+    /** Best selling route (Vinted isn't one: asking prices aren't sales), the most you can pay for the target profit, and (with a price) the verdict. */
     fun verdict(t: Totals, cost: Double?, target: Double): Verdict {
         val routes = listOf("CeX cash" to t.cash, "CeX voucher" to t.voucher, "eBay" to t.ebayNet)
         var best = routes[0]
@@ -92,21 +116,22 @@ object Pricing {
 
     /** Value used for "best value" sorting and the "top games" summary. */
     fun bestValue(it: GameItem, s: Settings): Double {
-        val cex = it.cex.dataOrNull()
-        val ebay = ebayStats(it, s)?.value ?: -1.0
+        val cex = it.cex.dataOrNull().takeIf { PartKind.CEX in s.sources }
+        val ebay = sortValue(it, "ebay", s)
         val cash = cex?.cash ?: -1.0
         return maxOf(ebay, cash, cex?.voucher ?: -1.0)
     }
 
     fun sortValue(it: GameItem, key: String, s: Settings): Double = when (key) {
-        "ebay" -> ebayStats(it, s)?.value ?: -1.0
-        "cash" -> it.cex.dataOrNull()?.cash ?: -1.0
+        "ebay" -> ebayStats(it, s)?.value.takeIf { PartKind.EBAY in s.sources } ?: -1.0
+        "cash" -> it.cex.dataOrNull()?.cash.takeIf { PartKind.CEX in s.sources } ?: -1.0
+        "vinted" -> vintedStats(it, s)?.value.takeIf { PartKind.VINTED in s.sources } ?: -1.0
         else -> bestValue(it, s)
     }
 
     fun sorted(items: List<GameItem>, key: String, s: Settings): List<GameItem> = when (key) {
         "name" -> items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName })
-        "value", "ebay", "cash" -> items.sortedByDescending { sortValue(it, key, s) } // stable: ties keep scan order
+        "value", "ebay", "cash", "vinted" -> items.sortedByDescending { sortValue(it, key, s) } // stable: ties keep scan order
         else -> items
     }
 

@@ -1,12 +1,12 @@
 # Flipnizzy: notes for Claude
 
-Flipnizzy prices game bundles: Gemini reads a photo or screenshot, then the app looks up CeX trade-in prices and recent eBay UK sold prices. Owner: @icyreimu (not a developer by trade: explain in plain words, give exact commands for **PowerShell on Windows**, and say which folder to run them in).
+Flipnizzy prices game bundles: Gemini reads a photo or screenshot, then the app looks up recent eBay UK sold prices, CeX trade-in prices and (optional, off by default) Vinted asking prices. Owner: @icyreimu (not a developer by trade: explain in plain words, give exact commands for **PowerShell on Windows**, and say which folder to run them in).
 
 ## Layout
 
 | Folder | What |
 |---|---|
-| `shared/runtime/` | Used by **both** apps. `scraper/flip-scraper.js` (reads CeX + eBay pages), `scraper/cex-hook.js`, `platforms.json`, `gemini/prompt.txt` + `response-schema.json`, `pricing.js`, `report.js` (bug-report links) |
+| `shared/runtime/` | Used by **both** apps. `scraper/flip-scraper.js` (reads CeX, eBay and Vinted pages), `scraper/cex-hook.js`, `platforms.json`, `gemini/prompt.txt` + `response-schema.json`, `pricing.js`, `report.js` (bug-report links) |
 | `shared/tests/` | `npm test` (Node). DOM tests load saved pages in Chromium (`fixtures/`); golden files record JS answers for Kotlin to match |
 | `desktop/` | Windows app: Rust + Tauri 2 (`src-tauri/src/*.rs`), UI in plain HTML/CSS/JS (`ui/`). `npm run sync` copies shared files into `ui/shared/` (git-ignored) |
 | `android/` | Kotlin, Jetpack Compose, Material 3 Expressive, CameraX. `shared/runtime` is packaged as its assets |
@@ -32,6 +32,8 @@ Secrets (already set): `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_P
 ## Things learned the hard way
 
 - **eBay** only shows sold listings to signed-in users; it serves "Error Page | eBay" if the user agent looks wrong (Android uses the phone's real UA for eBay; desktop CeX uses a desktop UA).
+- **Price sources** (`sourceOrder`, `useEbay`, `useCex`, `useVinted`) set what's looked up and the order it's shown in, everywhere: cards, totals, copy, CSV. The rules are `sourceOrder()`/`sources()` in `pricing.js`, mirrored in `Settings.kt` and `settings.rs` and checked against the golden file.
+- **Vinted** has no sold prices, only what's for sale now. So it's never a "best route" and never counts towards the max offer. It uses DataDome bot checks: two lookups at a time at most, and the person does any check themselves.
 - **CeX/Cloudflare** checks rarely clear in a hidden page. Both apps open the check in a visible browser, watch it with `FlipScraper.pageCheck()`, close it when it's clear and retry the waiting lookups. While a check is waiting, other lookups for that site fail fast.
 - **Gemini 503 "high demand"** is Google shedding load. Both apps retry 500/502/503/504 three times (1 s, 2.5 s, 5 s) before showing an error.
 - Android: `URLEncoder.encode(s, Charset)` needs API 33 (minSdk is 28, so use the `"UTF-8"` overload). Compose BOM 2026.12 needs compileSdk 37.1+.

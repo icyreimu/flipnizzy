@@ -1,21 +1,25 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 
 package com.icyreimu.flipnizzy.ui.settings
 
 import com.icyreimu.flipnizzy.BuildConfig
 import com.icyreimu.flipnizzy.core.quietly
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import android.content.Intent
 import android.os.Build
 import android.webkit.CookieManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -24,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Visibility
@@ -50,6 +55,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,26 +63,38 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.icyreimu.flipnizzy.core.PartKind
 import com.icyreimu.flipnizzy.core.Settings
 import com.icyreimu.flipnizzy.ui.MainViewModel
 import com.icyreimu.flipnizzy.update.Updater
 import com.icyreimu.flipnizzy.ui.common.SectionLabel
+import com.icyreimu.flipnizzy.ui.theme.Flip
 import java.util.Locale
 
 @Composable
@@ -121,6 +139,16 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
                     options = listOf("low" to "Low", "medium" to "Medium", "high" to "High"),
                     selected = s.imageDetail,
                     onSelect = { v -> set { it.copy(imageDetail = v) } },
+                )
+            }
+
+            // ── Price sources ──
+            item { SectionLabel("Price sources") }
+            item {
+                SourceList(
+                    settings = s,
+                    onOrder = { order -> set { it.copy(sourceOrder = order.joinToString(",") { kind -> kind.id }) } },
+                    onUse = { kind, on -> set { it.use(kind, on) } },
                 )
             }
 
@@ -186,9 +214,10 @@ fun SettingsScreen(vm: MainViewModel, section: String, onBack: () -> Unit, onRep
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { vm.openBrowser("https://signin.ebay.co.uk/") }) { Text("Sign in to eBay") }
-                        FilledTonalButton(onClick = { vm.openBrowser("https://uk.webuy.com/") }) { Text("Open CeX") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (s.useEbay) Button(onClick = { vm.openBrowser("https://signin.ebay.co.uk/") }) { Text("Sign in to eBay") }
+                        if (s.useCex) FilledTonalButton(onClick = { vm.openBrowser("https://uk.webuy.com/") }) { Text("Open CeX") }
+                        if (s.useVinted) FilledTonalButton(onClick = { vm.openBrowser("https://www.vinted.co.uk/") }) { Text("Open Vinted") }
                     }
                 }
             }
@@ -463,6 +492,114 @@ private fun WindowsCard() {
                     context.startActivity(Intent.createChooser(send, "Send the link to your PC"))
                 }) { Text("Send link to my PC") }
                 TextButton(onClick = { quietly { uri.openUri("${Updater.RELEASES_URL}/latest") } }) { Text("Open") }
+            }
+        }
+    }
+}
+
+/** eBay, CeX and Vinted: switch each on or off, and drag them into the order you want to see them. */
+@Composable
+private fun SourceList(settings: Settings, onOrder: (List<PartKind>) -> Unit, onUse: (PartKind, Boolean) -> Unit) {
+    var order by remember { mutableStateOf(settings.allSources) }
+    var dragging by remember { mutableStateOf<PartKind?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) } // how far the dragged row is from its place
+    val heights = remember { mutableMapOf<PartKind, Int>() }
+    val saveOrder by rememberUpdatedState(onOrder)
+    LaunchedEffect(settings.sourceOrder) { if (dragging == null) order = settings.allSources }
+
+    fun move(kind: PartKind, by: Int): Boolean {
+        val from = order.indexOf(kind)
+        if (from + by !in order.indices) return false
+        order = order.toMutableList().apply { add(from + by, removeAt(from)) }
+        return true
+    }
+
+    fun drag(kind: PartKind, dy: Float) {
+        offset += dy
+        // Once it's past the middle of its neighbour, swap places and carry on from there.
+        val by = if (offset > 0) 1 else -1
+        val near = order.getOrNull(order.indexOf(kind) + by)?.let { heights[it] } ?: return
+        if (offset * by > near / 2f && move(kind, by)) offset -= near * by
+    }
+
+    fun drop() {
+        dragging = null
+        offset = 0f
+        saveOrder(order)
+    }
+
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Text(
+            "Switch each one on or off, and drag them into the order you want to see them.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+        for (kind in order) key(kind) {
+            val held = dragging == kind
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = if (held) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
+                shadowElevation = if (held) 6.dp else 0.dp,
+                modifier = Modifier
+                    .zIndex(if (held) 1f else 0f)
+                    .graphicsLayer { translationY = if (dragging == kind) offset else 0f }
+                    .onSizeChanged { heights[kind] = it.height }
+                    .padding(vertical = 4.dp)
+                    .fillMaxWidth()
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Move up") { move(kind, -1).also { if (it) saveOrder(order) } },
+                            CustomAccessibilityAction("Move down") { move(kind, 1).also { if (it) saveOrder(order) } },
+                        )
+                    },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 16.dp)) {
+                    Icon(
+                        Icons.Rounded.DragHandle,
+                        "Drag to move ${kind.label}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .pointerInput(kind) {
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        dragging = kind
+                                        offset = 0f
+                                    },
+                                    onDragEnd = { drop() },
+                                    onDragCancel = { drop() },
+                                ) { change, dy ->
+                                    change.consume()
+                                    drag(kind, dy)
+                                }
+                            }
+                            .padding(16.dp)
+                            .size(24.dp),
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = 12.dp),
+                    ) {
+                        Text(kind.label, style = MaterialTheme.typography.titleMedium, color = Flip.colors.source(kind), fontWeight = FontWeight.Bold)
+                        Text(
+                            when (kind) {
+                                PartKind.EBAY -> "What it recently sold for."
+                                PartKind.CEX -> "Trade-in cash and voucher prices."
+                                PartKind.VINTED -> "What sellers are asking now. Vinted doesn't show sold prices, so it isn't used for the max offer."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    // The last one that's on can't be switched off.
+                    Switch(
+                        checked = settings.uses(kind),
+                        onCheckedChange = { onUse(kind, it) },
+                        enabled = !settings.uses(kind) || settings.sources.size > 1,
+                    )
+                }
             }
         }
     }

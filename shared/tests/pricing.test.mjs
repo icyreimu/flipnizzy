@@ -17,6 +17,15 @@ test('formatting', () => {
   for (const [n, s] of g.signed) assert.equal(P.signed(n), s);
 });
 
+test('source order and which are on', () => {
+  for (const c of g.sources) {
+    assert.deepEqual(P.sourceOrder(c.settings), c.order);
+    assert.deepEqual(P.sources(c.settings), c.on);
+  }
+  assert.deepEqual(P.sources({}), ['ebay', 'cex'], 'eBay first, Vinted off until switched on');
+  assert.deepEqual(P.sources({ useEbay: false, useCex: false, useVinted: false }), ['ebay'], 'never nothing');
+});
+
 test('eBay stats, totals and verdicts', () => {
   for (const c of g.cases) {
     const s = g.settings[c.settings];
@@ -30,8 +39,17 @@ test('eBay stats, totals and verdicts', () => {
       close(st.mean, want.mean, 'mean');
       close(st.value, want.value, 'value');
     });
+    b.forEach((game, i) => {
+      const want = c.vinted[i];
+      if (!game.vinted) return assert.equal(want, null);
+      const st = P.vintedStats(game.vinted, s);
+      assert.deepEqual(st.listings.map((l) => l.price), want.shown);
+      assert.equal(st.count, want.count);
+      close(st.low, want.low, 'low');
+      return close(st.value, want.value, 'vinted value');
+    });
     const t = P.totals(b, s);
-    for (const k of ['n', 'cash', 'voucher', 'ebay', 'ebayNet', 'ebayCount']) close(t[k], c.totals[k], k);
+    for (const k of ['n', 'cash', 'voucher', 'ebay', 'ebayNet', 'ebayCount', 'vinted', 'vintedCount']) close(t[k], c.totals[k], k);
     for (const v of c.verdicts) {
       const got = P.verdict(t, v.cost, v.target);
       assert.equal(got.route, v.route);

@@ -18,9 +18,12 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.icyreimu.flipnizzy.core.CexResult
 import com.icyreimu.flipnizzy.core.GameItem
+import com.icyreimu.flipnizzy.core.PartKind
 import com.icyreimu.flipnizzy.core.Sale
 import com.icyreimu.flipnizzy.core.EbayResult
 import com.icyreimu.flipnizzy.core.Settings
+import com.icyreimu.flipnizzy.core.VintedListing
+import com.icyreimu.flipnizzy.core.VintedResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -32,29 +35,27 @@ import java.io.IOException
 import kotlin.coroutines.resume
 
 /**
- * A site needs the person: a Cloudflare check on CeX, eBay's bot check, eBay's sign-in page, or eBay's
+ * A site needs the person: a Cloudflare check on CeX, eBay's or Vinted's bot check, eBay's sign-in page, or eBay's
  * "Something went wrong" block. [reason] is challenge | signin | blocked.
  */
 class ChallengeException(val site: String, val url: String, val reason: String, message: String) : IOException(message)
 
 /**
- * A small pool of hidden WebViews ("tabs") that load the real CeX and eBay pages and read them with
+ * A small pool of hidden WebViews ("tabs") that load the real CeX, eBay and Vinted pages and read them with
  * shared/runtime/scraper/flip-scraper.js — the same script the desktop app runs, so a fix to how a
  * page is read lands in both apps.
  * Cookies (your eBay login, Cloudflare clearance) are shared with the in-app browser screen.
  */
 class WebScraper(private val app: Context, private val log: (level: String, text: String) -> Unit) {
 
-    enum class Kind { CEX, EBAY }
-
-    private inner class Tab(val kind: Kind, val web: WebView) {
+    private inner class Tab(val kind: PartKind, val web: WebView) {
         var busy = false
         var dead = false
         var retired = false
         var mainFrameError: String? = null
     }
 
-    private val tabs = mutableMapOf<Kind, MutableList<Tab>>()
+    private val tabs = mutableMapOf<PartKind, MutableList<Tab>>()
     private val scripts = mutableMapOf<String, String>()
 
     /** The shared scraper plus the console list it needs, ready to inject. */
@@ -108,7 +109,7 @@ class WebScraper(private val app: Context, private val log: (level: String, text
 
     // ───────────────────────── tabs ─────────────────────────
 
-    private fun createTab(kind: Kind): Tab {
+    private fun createTab(kind: PartKind): Tab {
         val web = WebView(app)
         configure(web)
         web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
@@ -116,14 +117,14 @@ class WebScraper(private val app: Context, private val log: (level: String, text
         web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         val tab = Tab(kind, web)
 
-        val hookViaApi = kind == Kind.CEX && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        val hookViaApi = kind == PartKind.CEX && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         if (hookViaApi) {
             quietly { WebViewCompat.addDocumentStartJavaScript(web, script("scraper/cex-hook.js"), setOf("https://uk.webuy.com")) }
         }
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 // Older WebViews: best effort, early enough to catch most of the page's requests.
-                if (kind == Kind.CEX && !hookViaApi) view.evaluateJavascript(script("scraper/cex-hook.js"), null)
+                if (kind == PartKind.CEX && !hookViaApi) view.evaluateJavascript(script("scraper/cex-hook.js"), null)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -159,7 +160,7 @@ class WebScraper(private val app: Context, private val log: (level: String, text
         return tab
     }
 
-    private suspend fun <T> withTab(kind: Kind, block: suspend (Tab) -> T): T = withContext(Dispatchers.Main) {
+    private suspend fun <T> withTab(kind: PartKind, block: suspend (Tab) -> T): T = withContext(Dispatchers.Main) {
         val pool = tabs.getOrPut(kind) { mutableListOf() }
         pool.removeAll { it.dead }
         val tab = pool.firstOrNull { !it.busy && !it.retired } ?: createTab(kind).also { pool += it }
@@ -197,18 +198,18 @@ class WebScraper(private val app: Context, private val log: (level: String, text
     }
 
     /**
-     * Sites waiting on a bot check, with the page to solve it on. While CeX (or eBay) is showing one,
+     * Sites waiting on a bot check, with the page to solve it on. While a site is showing one,
      * the other games fail straight away with the same Solve button instead of each opening the site
      * and waiting. Cleared when the check passes in the browser or the browser is closed.
      */
-    private val waitingOn = java.util.concurrent.ConcurrentHashMap<Kind, String>()
+    private val waitingOn = java.util.concurrent.ConcurrentHashMap<PartKind, String>()
 
     fun clearChecks() = waitingOn.clear()
 
-    private fun checkMessage(kind: Kind) = if (kind == Kind.CEX) {
+    private fun checkMessage(kind: PartKind) = if (kind == PartKind.CEX) {
         "CeX is checking you're not a bot — it usually clears by itself in the browser that opened."
     } else {
-        "eBay is showing a bot check — complete it in the browser that opened."
+        "${kind.label} is showing a bot check — complete it in the browser that opened."
     }
 
     /** Is the bot check still showing in this (visible) WebView? "challenge", "clear" or "loading". */
@@ -252,11 +253,11 @@ class WebScraper(private val app: Context, private val log: (level: String, text
      * Opens [url] and reads it until the shared script says it's done. Waits: 25 s for the page to load,
      * then [readyMs] for results to render, and [humanMs] for a bot check to clear by itself.
      */
-    private suspend fun Tab.visit(kind: Kind, url: String, q: JSONObject, s: JSONObject): JSONObject {
-        val site = if (kind == Kind.CEX) "CeX" else "eBay"
-        val id = if (kind == Kind.CEX) "cex" else "ebay"
+    private suspend fun Tab.visit(kind: PartKind, url: String, q: JSONObject, s: JSONObject): JSONObject {
+        val site = kind.label
+        val id = kind.id
         // A real check rarely clears in a hidden page, so don't wait long before showing it to the person.
-        val (readyMs, humanMs) = if (kind == Kind.CEX) 9_000L to 6_000L else 8_000L to 6_000L
+        val (readyMs, humanMs) = if (kind == PartKind.EBAY) 8_000L to 6_000L else 9_000L to 6_000L
         navigate(url)
         val loadDeadline = now() + 25_000
         var readyDeadline = 0L
@@ -302,24 +303,34 @@ class WebScraper(private val app: Context, private val log: (level: String, text
     }
 
     /** The pages to open, in order, as the shared script plans them (planning needs no page). */
-    private suspend fun Tab.plan(kind: Kind, q: JSONObject, s: JSONObject): List<String> {
-        val id = if (kind == Kind.CEX) "cex" else "ebay"
-        val urls = call("plan('$id',$q,$s)")?.optJSONArray("urls") ?: throw IOException("Couldn't plan the ${kind.name} lookup.")
+    private suspend fun Tab.plan(kind: PartKind, q: JSONObject, s: JSONObject): List<String> {
+        val urls = call("plan('${kind.id}',$q,$s)")?.optJSONArray("urls") ?: throw IOException("Couldn't plan the ${kind.label} lookup.")
         return (0 until urls.length()).map { urls.getString(it) }
     }
 
     // ───────────────────────── lookups ─────────────────────────
 
-    /** Searches CeX with the console first, then the title alone. Null when nothing matched. */
-    private fun failFastIfWaiting(kind: Kind) {
-        waitingOn[kind]?.let { url -> throw ChallengeException(if (kind == Kind.CEX) "cex" else "ebay", url, "challenge", checkMessage(kind)) }
+    private fun failFastIfWaiting(kind: PartKind) {
+        waitingOn[kind]?.let { url -> throw ChallengeException(kind.id, url, "challenge", checkMessage(kind)) }
     }
 
-    suspend fun lookupCex(item: GameItem): CexResult? = withTab(Kind.CEX) { tab ->
-        failFastIfWaiting(Kind.CEX)
+    /** The page loaded but no listings were recognised: say what it actually showed. */
+    private fun logUnreadable(kind: PartKind, item: GameItem, r: JSONObject) {
+        val d = r.optJSONObject("debug") ?: return
+        log(
+            "warn",
+            "${kind.label} page for \"${item.title}\" had no readable listings — page title \"${d.optString("title")}\", " +
+                "${d.optInt("links")} listing links, layout ${d.optString("mode").ifEmpty { "unknown" }}, " +
+                "url ${d.optString("url")}. Starts: ${d.optString("body").take(160)}",
+        )
+    }
+
+    /** Searches CeX with the console first, then the title alone. Null when nothing matched. */
+    suspend fun lookupCex(item: GameItem): CexResult? = withTab(PartKind.CEX) { tab ->
+        failFastIfWaiting(PartKind.CEX)
         val q = query(item)
-        for (url in tab.plan(Kind.CEX, q, JSONObject())) {
-            val r = tab.visit(Kind.CEX, url, q, JSONObject())
+        for (url in tab.plan(PartKind.CEX, q, JSONObject())) {
+            val r = tab.visit(PartKind.CEX, url, q, JSONObject())
             val o = r.optJSONObject("result") ?: continue
             return@withTab CexResult(
                 name = o.optString("name"),
@@ -336,21 +347,13 @@ class WebScraper(private val app: Context, private val log: (level: String, text
     }
 
     /** Recent sold eBay listings that match, after the shared filters. */
-    suspend fun lookupEbay(item: GameItem, s: Settings): EbayResult = withTab(Kind.EBAY) { tab ->
-        failFastIfWaiting(Kind.EBAY)
+    suspend fun lookupEbay(item: GameItem, s: Settings): EbayResult = withTab(PartKind.EBAY) { tab ->
+        failFastIfWaiting(PartKind.EBAY)
         val q = query(item)
         val es = ebaySettings(s)
-        val url = tab.plan(Kind.EBAY, q, es).first()
-        val r = tab.visit(Kind.EBAY, url, q, es)
-        r.optJSONObject("debug")?.let { d ->
-            // Page loaded but no listings were recognised — say what eBay actually showed.
-            log(
-                "warn",
-                "eBay page for \"${item.title}\" had no readable listings — page title \"${d.optString("title")}\", " +
-                    "${d.optInt("links")} listing links, layout ${d.optString("mode").ifEmpty { "unknown" }}, " +
-                    "url ${d.optString("url")}. Starts: ${d.optString("body").take(160)}",
-            )
-        }
+        val url = tab.plan(PartKind.EBAY, q, es).first()
+        val r = tab.visit(PartKind.EBAY, url, q, es)
+        logUnreadable(PartKind.EBAY, item, r)
         val o = r.optJSONObject("result") ?: JSONObject()
         val arr = o.optJSONArray("sales") ?: JSONArray()
         EbayResult(
@@ -370,5 +373,31 @@ class WebScraper(private val app: Context, private val log: (level: String, text
             skipped = o.optInt("skipped"),
             multi = o.optInt("multi"),
         )
+    }
+
+    /**
+     * Vinted listings of this game that are for sale now. Vinted never shows what things sold for.
+     * Searches with the console first, then the title alone when that finds nothing.
+     */
+    suspend fun lookupVinted(item: GameItem): VintedResult = withTab(PartKind.VINTED) { tab ->
+        failFastIfWaiting(PartKind.VINTED)
+        val q = query(item)
+        var found = VintedResult("", emptyList(), 0)
+        for (url in tab.plan(PartKind.VINTED, q, JSONObject())) {
+            val r = tab.visit(PartKind.VINTED, url, q, JSONObject())
+            logUnreadable(PartKind.VINTED, item, r)
+            val o = r.optJSONObject("result") ?: JSONObject()
+            val arr = o.optJSONArray("listings") ?: JSONArray()
+            found = VintedResult(
+                url = o.optString("url").ifEmpty { url },
+                listings = (0 until arr.length()).mapNotNull { i ->
+                    val x = arr.optJSONObject(i) ?: return@mapNotNull null
+                    VintedListing(x.optDouble("price", 0.0), x.optString("title"), x.optString("condition"), x.optString("link"))
+                },
+                skipped = o.optInt("skipped"),
+            )
+            if (!r.optBoolean("more")) break
+        }
+        found
     }
 }
